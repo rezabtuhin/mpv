@@ -3241,7 +3241,15 @@ local function render(show_idle_screen)
         visible = visible and areas ~= nil
         if visible then
             for _, cords in ipairs(areas) do
-                set_virt_mouse_area(cords.x1, cords.y1, cords.x2, cords.y2, area_name)
+                local x1, y1, x2, y2 = cords.x1, cords.y1, cords.x2, cords.y2
+                if area_name == "input" and platform == "linux"
+                    and custom_title_bar() and not state.window_maximized then
+                    -- Leave the native resize grip free when the playback controls are visible.
+                    local inset = 8 * title_bar_unit()
+                    x1, x2 = math.max(x1, inset), math.min(x2, osc_param.playresx - inset)
+                    y1, y2 = math.max(y1, inset), math.min(y2, osc_param.playresy - inset)
+                end
+                set_virt_mouse_area(x1, y1, x2, y2, area_name)
             end
         end
         if visible ~= state[enabled_key] then

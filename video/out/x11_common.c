@@ -30,6 +30,7 @@
 #include <X11/Xutil.h>
 #include <X11/Xatom.h>
 #include <X11/Xresource.h>
+#include <X11/cursorfont.h>
 #include <X11/keysym.h>
 #include <X11/XKBlib.h>
 #include <X11/XF86keysym.h>
@@ -269,8 +270,33 @@ static void x11_set_ewmh_state(struct vo_x11_state *x11, char *state, bool set)
     x11_send_ewmh_msg(x11, "_NET_WM_STATE", params);
 }
 
+enum { X11_MOVE = 8 }; // _NET_WM_MOVERESIZE_MOVE
+
+static int x11_resize_direction(struct vo_x11_state *x11, int x, int y)
+{
+    int width = RC_W(x11->winrc);
+    int height = RC_H(x11->winrc);
+    if (x11->opts->border || x11->fs || x11->opts->window_maximized || x11->parent ||
+        x < 0 || x >= width || y < 0 || y >= height)
+        return X11_MOVE;
+
+    // _NET_WM_MOVERESIZE directions for the eight edges and the interior.
+    static const int directions[3][3] = {{0, 1, 2}, {7, X11_MOVE, 3}, {6, 5, 4}};
+    int grip = MPMAX(1, lrint(8 * x11->dpi_scale));
+    int col = x < grip ? 0 : x >= width - grip ? 2 : 1;
+    int row = y < grip ? 0 : y >= height - grip ? 2 : 1;
+    int direction = directions[row][col];
+    return direction != X11_MOVE && mp_input_test_dragging(x11->input_ctx, x, y) ?
+        X11_MOVE : direction;
+}
+
 static void vo_update_cursor(struct vo *vo)
 {
+    static const int resize_cursors[] = {
+        XC_top_left_corner, XC_sb_v_double_arrow, XC_top_right_corner,
+        XC_sb_h_double_arrow, XC_bottom_right_corner, XC_sb_v_double_arrow,
+        XC_bottom_left_corner, XC_sb_h_double_arrow, 0,
+    };
     Cursor no_ptr;
     Pixmap bm_no;
     XColor black, dummy;
@@ -279,17 +305,19 @@ static void vo_update_cursor(struct vo *vo)
     struct vo_x11_state *x11 = vo->x11;
     Display *disp = x11->display;
     Window win = x11->window;
-    bool should_hide = x11->has_focus && !x11->mouse_cursor_visible;
-
-    if (should_hide == x11->mouse_cursor_set)
-        return;
-
-    x11->mouse_cursor_set = should_hide;
-
     if (x11->parent == x11->rootwin || !win)
         return;                 // do not hide if playing on the root window
 
-    if (x11->mouse_cursor_set) {
+    int shape = 0;
+    if (x11->has_focus && !x11->mouse_cursor_visible) {
+        shape = -1;
+    } else if (x11->mouse_inside) {
+        shape = resize_cursors[x11_resize_direction(x11, x11->mouse_x, x11->mouse_y)];
+    }
+    if (shape == x11->mouse_cursor_shape)
+        return;
+
+    if (shape < 0) {
         colormap = DefaultColormap(disp, DefaultScreen(disp));
         if (!XAllocNamedColor(disp, colormap, "black", &black, &dummy))
             return; // color alloc failed, give up
@@ -301,8 +329,12 @@ static void vo_update_cursor(struct vo *vo)
             XFreePixmap(disp, bm_no);
         XFreeColors(disp, colormap, &black.pixel, 1, 0);
     } else {
-        XDefineCursor(x11->display, x11->window, 0);
+        Cursor cursor = shape ? XCreateFontCursor(disp, shape) : None;
+        XDefineCursor(disp, win, cursor);
+        if (cursor)
+            XFreeCursor(disp, cursor);
     }
+    x11->mouse_cursor_shape = shape;
 }
 
 static int x11_errorhandler(Display *display, XErrorEvent *event)
@@ -1222,17 +1254,8 @@ static void vo_x11_begin_dragging(struct vo *vo)
     if (event.type == ButtonPress && !x11->fs &&
         !mp_input_test_dragging(x11->input_ctx, event.x, event.y))
     {
-        long direction = 8; // _NET_WM_MOVERESIZE_MOVE
-        if (event.button == Button1 && !x11->opts->border &&
-            !x11->opts->window_maximized && !x11->parent)
-        {
-            // _NET_WM_MOVERESIZE directions for the eight edges and the interior.
-            static const long directions[3][3] = {{0, 1, 2}, {7, 8, 3}, {6, 5, 4}};
-            int edge = MPMAX(1, lrint(5 * x11->dpi_scale));
-            int col = event.x < edge ? 0 : event.x >= RC_W(x11->winrc) - edge ? 2 : 1;
-            int row = event.y < edge ? 0 : event.y >= RC_H(x11->winrc) - edge ? 2 : 1;
-            direction = directions[row][col];
-        }
+        int direction = event.button == Button1 ?
+            x11_resize_direction(x11, event.x, event.y) : X11_MOVE;
 
         mp_input_put_key(x11->input_ctx, MP_INPUT_RELEASE_ALL);
         XUngrabPointer(x11->display, CurrentTime);
@@ -1317,17 +1340,24 @@ void vo_x11_check_events(struct vo *vo)
             release_all_keys(vo);
             break;
         case MotionNotify:
+            x11->mouse_inside = true;
+            x11->mouse_x = Event.xmotion.x;
+            x11->mouse_y = Event.xmotion.y;
             mp_input_set_mouse_pos(x11->input_ctx, Event.xmotion.x,
                                                    Event.xmotion.y, false);
             break;
         case LeaveNotify:
             if (Event.xcrossing.mode != NotifyNormal)
                 break;
+            x11->mouse_inside = false;
             mp_input_put_key(x11->input_ctx, MP_KEY_MOUSE_LEAVE);
             break;
         case EnterNotify:
             if (Event.xcrossing.mode != NotifyNormal)
                 break;
+            x11->mouse_inside = true;
+            x11->mouse_x = Event.xcrossing.x;
+            x11->mouse_y = Event.xcrossing.y;
             mp_input_put_key(x11->input_ctx, MP_KEY_MOUSE_ENTER);
             break;
         case ButtonPress:
@@ -1419,6 +1449,7 @@ void vo_x11_check_events(struct vo *vo)
     }
 
     update_vo_size(vo);
+    vo_update_cursor(vo);
 }
 
 static void vo_x11_sizehint(struct vo *vo, struct mp_rect rc, bool override_pos)
@@ -1641,7 +1672,7 @@ static void vo_x11_create_window(struct vo *vo, XVisualInfo *vis,
     }
     xpresent_set(x11);
 
-    x11->mouse_cursor_set = false;
+    x11->mouse_cursor_shape = 0;
     x11->mouse_cursor_visible = true;
     vo_update_cursor(vo);
 

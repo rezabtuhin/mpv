@@ -212,6 +212,9 @@ struct vo_wayland_seat {
     struct wl_data_source *data_source;
     struct vo_wayland_text_input *text_input;
     struct wp_cursor_shape_device_v1 *cursor_shape_device;
+    enum xdg_toplevel_resize_edge pointer_resize_edge;
+    int pointer_x, pointer_y;
+    bool pointer_inside;
     uint32_t pointer_enter_serial;
     uint32_t pointer_button_serial;
     uint32_t last_serial;
@@ -316,11 +319,12 @@ struct vo_wayland_preferred_description_info {
 
 static bool single_output_spanned(struct vo_wayland_state *wl);
 
-static bool check_for_resize(struct vo_wayland_state *wl, int edge_pixels,
-                            enum xdg_toplevel_resize_edge *edges);
+static enum xdg_toplevel_resize_edge resize_edge_at(struct vo_wayland_state *wl, int x, int y,
+                                                  int edge_pixels);
 static int get_mods(struct vo_wayland_seat *seat);
 static int handle_round(int scale, int n);
 static int set_cursor_visibility(struct vo_wayland_seat *s, bool on);
+static void update_resize_cursor(struct vo_wayland_seat *s);
 static bool spawn_cursor(struct vo_wayland_state *wl);
 
 static void add_feedback(struct vo_wayland_feedback_pool *fback_pool,
@@ -366,11 +370,14 @@ static void pointer_handle_enter(void *data, struct wl_pointer *pointer,
     s->last_serial = serial;
 
     s->pointer_enter_serial = serial;
-    set_cursor_visibility(s, wl->cursor_visible);
+    s->pointer_inside = true;
     mp_input_put_key(wl->vo->input_ctx, MP_KEY_MOUSE_ENTER);
 
-    wl->mouse_x = handle_round(wl->scaling, wl_fixed_to_int(sx));
-    wl->mouse_y = handle_round(wl->scaling, wl_fixed_to_int(sy));
+    s->pointer_x = wl->mouse_x = handle_round(wl->scaling, wl_fixed_to_int(sx));
+    s->pointer_y = wl->mouse_y = handle_round(wl->scaling, wl_fixed_to_int(sy));
+    s->pointer_resize_edge = resize_edge_at(wl, s->pointer_x, s->pointer_y,
+                                           wl->opts->wl_edge_pixels_pointer);
+    set_cursor_visibility(s, wl->cursor_visible);
 
     mp_input_set_mouse_pos(wl->vo->input_ctx, wl->mouse_x, wl->mouse_y,
                            wl->toplevel_configured);
@@ -383,6 +390,8 @@ static void pointer_handle_leave(void *data, struct wl_pointer *pointer,
     struct vo_wayland_seat *s = data;
     struct vo_wayland_state *wl = s->wl;
     s->last_serial = serial;
+    s->pointer_inside = false;
+    s->pointer_resize_edge = XDG_TOPLEVEL_RESIZE_EDGE_NONE;
     mp_input_put_key(wl->vo->input_ctx, MP_KEY_MOUSE_LEAVE);
 }
 
@@ -392,8 +401,9 @@ static void pointer_handle_motion(void *data, struct wl_pointer *pointer,
     struct vo_wayland_seat *s = data;
     struct vo_wayland_state *wl = s->wl;
 
-    wl->mouse_x = handle_round(wl->scaling, wl_fixed_to_int(sx));
-    wl->mouse_y = handle_round(wl->scaling, wl_fixed_to_int(sy));
+    s->pointer_x = wl->mouse_x = handle_round(wl->scaling, wl_fixed_to_int(sx));
+    s->pointer_y = wl->mouse_y = handle_round(wl->scaling, wl_fixed_to_int(sy));
+    update_resize_cursor(s);
 
     mp_input_set_mouse_pos(wl->vo->input_ctx, wl->mouse_x, wl->mouse_y,
                            wl->toplevel_configured);
@@ -434,15 +444,15 @@ static void pointer_handle_button(void *data, struct wl_pointer *wl_pointer,
     } else {
         button = 0;
     }
-    enum xdg_toplevel_resize_edge edges;
-    if (!mp_input_test_dragging(wl->vo->input_ctx, wl->mouse_x, wl->mouse_y) &&
-        !wl->locked_size && (button == MP_MBTN_LEFT) && (state == MP_KEY_STATE_DOWN) &&
-        !wl->opts->border && check_for_resize(wl, wl->opts->wl_edge_pixels_pointer, &edges))
-    {
-        // Implement an edge resize zone if there are no decorations
-        xdg_toplevel_resize(wl->xdg_toplevel, s->seat, serial, edges);
-        return;
-    } else if (state == MP_KEY_STATE_DOWN) {
+    if (state == MP_KEY_STATE_DOWN) {
+        if (button == MP_MBTN_LEFT) {
+            enum xdg_toplevel_resize_edge edge = resize_edge_at(
+                wl, s->pointer_x, s->pointer_y, wl->opts->wl_edge_pixels_pointer);
+            if (edge) {
+                xdg_toplevel_resize(wl->xdg_toplevel, s->seat, serial, edge);
+                return;
+            }
+        }
         // Save the serial and seat for voctrl-initialized dragging requests.
         s->pointer_button_serial = serial;
         wl->last_button_seat = s;
@@ -557,10 +567,9 @@ static void touch_handle_down(void *data, struct wl_touch *wl_touch,
     wl->mouse_x = handle_round(wl->scaling, wl_fixed_to_int(x_w));
     wl->mouse_y = handle_round(wl->scaling, wl_fixed_to_int(y_w));
 
-    enum xdg_toplevel_resize_edge edge;
-    if (!mp_input_test_dragging(wl->vo->input_ctx, wl->mouse_x, wl->mouse_y) &&
-        !wl->locked_size && check_for_resize(wl, wl->opts->wl_edge_pixels_touch, &edge))
-    {
+    enum xdg_toplevel_resize_edge edge = resize_edge_at(
+        wl, wl->mouse_x, wl->mouse_y, wl->opts->wl_edge_pixels_touch);
+    if (edge) {
         xdg_toplevel_resize(wl->xdg_toplevel, s->seat, serial, edge);
         return;
     } else {
@@ -729,11 +738,9 @@ static void tablet_tool_handle_down(void *data,
     struct vo_wayland_state *wl = tablet_tool->wl;
     tablet_tool->seat->last_serial = serial;
 
-    enum xdg_toplevel_resize_edge edge;
-    if (!mp_input_test_dragging(wl->vo->input_ctx, wl->mouse_x, wl->mouse_y) &&
-        !wl->locked_size && !wl->opts->border &&
-        check_for_resize(wl, wl->opts->wl_edge_pixels_pointer, &edge))
-    {
+    enum xdg_toplevel_resize_edge edge = resize_edge_at(
+        wl, wl->mouse_x, wl->mouse_y, wl->opts->wl_edge_pixels_pointer);
+    if (edge) {
         xdg_toplevel_resize(wl->xdg_toplevel, tablet_tool->seat->seat, serial, edge);
         return;
     }
@@ -1223,8 +1230,13 @@ static void seat_handle_caps(void *data, struct wl_seat *seat,
         get_shape_device(s->wl, s);
         wl_pointer_add_listener(s->pointer, &pointer_listener, s);
     } else if (!(caps & WL_SEAT_CAPABILITY_POINTER) && s->pointer) {
+        if (s->cursor_shape_device)
+            wp_cursor_shape_device_v1_destroy(s->cursor_shape_device);
+        s->cursor_shape_device = NULL;
         wl_pointer_destroy(s->pointer);
         s->pointer = NULL;
+        s->pointer_inside = false;
+        s->pointer_resize_edge = XDG_TOPLEVEL_RESIZE_EDGE_NONE;
     }
 
     if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && !s->keyboard) {
@@ -3205,26 +3217,26 @@ static void check_fd(struct vo_wayland_state *wl, struct vo_wayland_data_offer *
     }
 }
 
-static bool check_for_resize(struct vo_wayland_state *wl, int edge_pixels,
-                            enum xdg_toplevel_resize_edge *edges)
+static enum xdg_toplevel_resize_edge resize_edge_at(struct vo_wayland_state *wl, int x, int y,
+                                                  int edge_pixels)
 {
-    if (wl->opts->fullscreen || wl->opts->window_maximized)
-        return false;
+    int width = mp_rect_w(wl->geometry);
+    int height = mp_rect_h(wl->geometry);
+    if (!wl->xdg_toplevel || wl->opts->border || wl->locked_size ||
+        wl->opts->fullscreen || wl->opts->window_maximized ||
+        x < 0 || x >= width || y < 0 || y >= height)
+        return XDG_TOPLEVEL_RESIZE_EDGE_NONE;
 
-    int pos[2] = { wl->mouse_x, wl->mouse_y };
-    *edges = 0;
-
-    edge_pixels = handle_round(wl->scaling, edge_pixels);
-    if (pos[0] < edge_pixels)
-        *edges |= XDG_TOPLEVEL_RESIZE_EDGE_LEFT;
-    if (pos[0] >= (mp_rect_w(wl->geometry) - edge_pixels))
-        *edges |= XDG_TOPLEVEL_RESIZE_EDGE_RIGHT;
-    if (pos[1] < edge_pixels)
-        *edges |= XDG_TOPLEVEL_RESIZE_EDGE_TOP;
-    if (pos[1] >= (mp_rect_h(wl->geometry) - edge_pixels))
-        *edges |= XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM;
-
-    return *edges != 0;
+    int grip = handle_round(wl->scaling, edge_pixels);
+    enum xdg_toplevel_resize_edge horizontal =
+        x < grip ? XDG_TOPLEVEL_RESIZE_EDGE_LEFT :
+        x >= width - grip ? XDG_TOPLEVEL_RESIZE_EDGE_RIGHT : XDG_TOPLEVEL_RESIZE_EDGE_NONE;
+    enum xdg_toplevel_resize_edge vertical =
+        y < grip ? XDG_TOPLEVEL_RESIZE_EDGE_TOP :
+        y >= height - grip ? XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM : XDG_TOPLEVEL_RESIZE_EDGE_NONE;
+    enum xdg_toplevel_resize_edge edge = horizontal | vertical;
+    return edge && mp_input_test_dragging(wl->vo->input_ctx, x, y) ?
+        XDG_TOPLEVEL_RESIZE_EDGE_NONE : edge;
 }
 
 static void clean_feedback_pool(struct vo_wayland_feedback_pool *fback_pool)
@@ -3903,8 +3915,9 @@ static void set_content_type(struct vo_wayland_state *wl)
 static void set_cursor(struct vo_wayland_seat *s, struct wl_surface *cursor_surface,
                        int32_t hotspot_x, int32_t hotspot_y)
 {
-    wl_pointer_set_cursor(s->pointer, s->pointer_enter_serial,
-                          cursor_surface, hotspot_x, hotspot_y);
+    if (s->pointer_inside)
+        wl_pointer_set_cursor(s->pointer, s->pointer_enter_serial,
+                              cursor_surface, hotspot_x, hotspot_y);
 
     struct vo_wayland_tablet_tool *tablet_tool;
     wl_list_for_each(tablet_tool, &s->tablet_tool_list, link) {
@@ -3913,11 +3926,35 @@ static void set_cursor(struct vo_wayland_seat *s, struct wl_surface *cursor_surf
     }
 }
 
+static const struct {
+    uint32_t shape;
+    const char *name;
+    const char *fallback;
+} resize_cursors[] = {
+    [XDG_TOPLEVEL_RESIZE_EDGE_NONE] = {WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT},
+    [XDG_TOPLEVEL_RESIZE_EDGE_TOP] =
+        {WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NS_RESIZE, "ns-resize", "sb_v_double_arrow"},
+    [XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM] =
+        {WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NS_RESIZE, "ns-resize", "sb_v_double_arrow"},
+    [XDG_TOPLEVEL_RESIZE_EDGE_LEFT] =
+        {WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE, "ew-resize", "sb_h_double_arrow"},
+    [XDG_TOPLEVEL_RESIZE_EDGE_RIGHT] =
+        {WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE, "ew-resize", "sb_h_double_arrow"},
+    [XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT] =
+        {WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE, "nwse-resize", "top_left_corner"},
+    [XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT] =
+        {WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE, "nesw-resize", "top_right_corner"},
+    [XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT] =
+        {WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE, "nesw-resize", "bottom_left_corner"},
+    [XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT] =
+        {WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE, "nwse-resize", "bottom_right_corner"},
+};
+
 static void set_cursor_shape(struct vo_wayland_seat *s)
 {
-    if (s->cursor_shape_device)
+    if (s->cursor_shape_device && s->pointer_inside)
         wp_cursor_shape_device_v1_set_shape(s->cursor_shape_device, s->pointer_enter_serial,
-                                            WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
+                                            resize_cursors[s->pointer_resize_edge].shape);
 
     struct vo_wayland_tablet_tool *tablet_tool;
     wl_list_for_each(tablet_tool, &s->tablet_tool_list, link) {
@@ -3940,7 +3977,16 @@ static int set_cursor_visibility(struct vo_wayland_seat *s, bool on)
         } else {
             if (!spawn_cursor(wl))
                 return VO_FALSE;
-            struct wl_cursor_image *img = wl->default_cursor->images[0];
+            struct wl_cursor *cursor = wl->default_cursor;
+            if (s->pointer_resize_edge) {
+                enum xdg_toplevel_resize_edge edge = s->pointer_resize_edge;
+                cursor = wl_cursor_theme_get_cursor(wl->cursor_theme, resize_cursors[edge].name);
+                if (!cursor)
+                    cursor = wl_cursor_theme_get_cursor(wl->cursor_theme, resize_cursors[edge].fallback);
+                if (!cursor)
+                    cursor = wl->default_cursor;
+            }
+            struct wl_cursor_image *img = cursor->images[0];
             struct wl_buffer *buffer = wl_cursor_image_get_buffer(img);
             if (!buffer)
                 return VO_FALSE;
@@ -3950,12 +3996,27 @@ static int set_cursor_visibility(struct vo_wayland_seat *s, bool on)
                                         lround(img->height / scale));
             wl_surface_attach(wl->cursor_surface, buffer, 0, 0);
             wl_surface_damage_buffer(wl->cursor_surface, 0, 0, img->width, img->height);
+            wl_surface_commit(wl->cursor_surface);
         }
-        wl_surface_commit(wl->cursor_surface);
     } else {
         set_cursor(s, NULL, 0, 0);
     }
     return VO_TRUE;
+}
+
+static void update_resize_cursor(struct vo_wayland_seat *s)
+{
+    if (!s->pointer_inside)
+        return;
+
+    struct vo_wayland_state *wl = s->wl;
+    enum xdg_toplevel_resize_edge edge = resize_edge_at(
+        wl, s->pointer_x, s->pointer_y, wl->opts->wl_edge_pixels_pointer);
+    if (edge != s->pointer_resize_edge) {
+        s->pointer_resize_edge = edge;
+        if (wl->cursor_visible)
+            set_cursor_visibility(s, true);
+    }
 }
 
 static int set_cursor_visibility_all_seats(struct vo_wayland_state *wl, bool on)
@@ -4315,6 +4376,7 @@ int vo_wayland_control(struct vo *vo, int *events, int request, void *arg)
         wl_list_for_each(seat, &wl->seat_list, link) {
             check_fd(wl, seat->dnd_offer, true);
             check_fd(wl, seat->selection_offer, false);
+            update_resize_cursor(seat);
         }
         *events |= wl->pending_vo_events;
         if (*events & VO_EVENT_RESIZE) {

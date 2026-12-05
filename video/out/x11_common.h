@@ -97,7 +97,9 @@ struct vo_x11_state {
 
     bool mouse_cursor_visible; // whether we want the cursor to be visible (only
                                // takes effect when the window is focused)
-    bool mouse_cursor_set; // whether the cursor is *currently* *hidden*
+    int mouse_cursor_shape; // 0 = default, -1 = hidden, otherwise an X cursor glyph
+    bool mouse_inside;
+    int mouse_x, mouse_y;
     bool has_focus;
     long orig_layer;
 
