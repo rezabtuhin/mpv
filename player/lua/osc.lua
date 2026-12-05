@@ -2,6 +2,10 @@ local assdraw = require 'mp.assdraw'
 local msg = require 'mp.msg'
 local opt = require 'mp.options'
 local platform = mp.get_property("platform")
+local title_bar_font = ({
+    windows = "Segoe UI",
+    darwin = "Helvetica Neue",
+})[platform] or "system-ui"
 
 --
 -- Parameters
@@ -367,6 +371,7 @@ local state = {
     border = true,
     title_bar = true,
     window_maximized = false,
+    focused = nil,
     osd = mp.create_osd_overlay("ass-events"),
     logo_osd = mp.create_osd_overlay("ass-events"),
     chapter_list = {},                      -- sorted by time
@@ -391,11 +396,21 @@ local logo_lines = {
 }
 
 local window_glyphs = {
-    minimize = "m 0 0 l 88 0 88 8 0 8",
-    maximize = "m 0 0 l 88 0 88 88 0 88 m 8 8 l 8 80 80 80 80 8",
+    minimize = "m 0 0 l 80 0 80 8 0 8",
+    maximize = "m 0 0 l 80 0 80 80 0 80 m 8 8 l 8 72 72 72 72 8",
     restore = "m 0 16 l 72 16 72 88 0 88 m 8 24 l 8 80 64 80 64 24 " ..
               "m 16 0 l 88 0 88 72 80 72 80 8 16 8",
     close = "m 0 6 l 6 0 48 42 90 0 96 6 54 48 96 90 90 96 48 54 6 96 0 90 42 48",
+}
+
+-- Dark 2026 caption colors and control proportions used by VSCodium.
+local title_bar_colors = {
+    active = "#191A1B",
+    inactive = "#121314",
+    foreground = "#8C8C8C",
+    border = "#2A2B2C",
+    button = {hover = "\\1c&HFFFFFF&\\1a&HE5&", pressed = "\\1c&HFFFFFF&\\1a&HCC&"},
+    close = {hover = "\\1c&H2311E8&\\1a&H19&", pressed = "\\1c&H2011B9&", foreground = true},
 }
 
 local santa_hat_lines = {
@@ -816,7 +831,7 @@ local function title_bar_unit()
     return osc_param.playresy * dpi / math.max(state.osd_dimensions.h, 144 * dpi)
 end
 
-local custom_title_bar_height = 36
+local custom_title_bar_height = 35
 
 local function window_controls_enabled()
     if user_opts.customtitlebar and state.fullscreen and not (state.border and state.title_bar) then
@@ -1097,6 +1112,11 @@ local function render_elements(master_ass)
         style_ass:merge(element.style_ass)
         ass_append_alpha(style_ass, element.layout.alpha, 0)
 
+        if element.is_title_bar_background then
+            local background = state.focused == false and title_bar_colors.inactive or title_bar_colors.active
+            style_ass:append("{\\1c&H" .. osc_color_convert(background) .. "&}")
+        end
+
         if element.window_button and state.window_button_hover == element then
             local colors = element.window_button
             local color = state.window_button_press == element and colors.pressed or colors.hover
@@ -1104,11 +1124,11 @@ local function render_elements(master_ass)
             master_ass:new_event()
             master_ass:pos(x1, y1)
             master_ass:an(7)
-            master_ass:append("{\\bord0\\shad0\\1c&H" .. color .. "&}")
+            master_ass:append("{\\bord0\\shad0" .. color .. "}")
             master_ass:draw_start()
             master_ass:rect_cw(0, 0, x2 - x1, y2 - y1)
             master_ass:draw_stop()
-            style_ass:append("{\\1c&HFFFFFF&}")
+            if colors.foreground then style_ass:append("{\\1c&HFFFFFF&}") end
         end
 
         if element.eventresponder and (state.active_element == n) then
@@ -1529,7 +1549,7 @@ local function window_controls(topbar)
 
     local alignment = window_controls_alignment()
     local use_window_glyphs = custom and (platform == "linux" or platform == "windows")
-    local button_w = custom and math.min(36 * unit, wc_geo.w / 3) or 25
+    local button_w = custom and math.min(46 * unit, wc_geo.w / 3) or 25
     local button_pad = custom and 0 or 5
     local controlbox_w = button_pad + 3 * button_w
     local titlebox_w = wc_geo.w - controlbox_w
@@ -1571,9 +1591,17 @@ local function window_controls(topbar)
     lo = add_layout("wcbar")
     lo.layer = 10
     if custom then
+        ne.is_title_bar_background = true
         lo.geometry = wc_geo
-        lo.style = "{\\bord0\\blur0\\1c&H251D16&}"
+        lo.style = "{\\bord0\\shad0}"
         osc_param.title_bar_margin = height / osc_param.playresy
+
+        ne = new_element("wc-separator", "box")
+        ne.is_wc = true
+        lo = add_layout("wc-separator")
+        lo.layer = 11
+        lo.geometry = {x = 0, y = height, an = 1, w = wc_geo.w, h = unit}
+        lo.style = "{\\bord0\\shad0\\1c&H" .. osc_color_convert(title_bar_colors.border) .. "&}"
     elseif floating_buttons_only then
         -- Compact background behind buttons only
         lo.alpha[1] = user_opts.floatingalpha
@@ -1611,13 +1639,14 @@ local function window_controls(topbar)
     end
     local first_geo, second_geo, third_geo = button_geometry(1), button_geometry(2), button_geometry(3)
     local button_style = osc_styles.wcButtons
+    local foreground = osc_color_convert(title_bar_colors.foreground)
     if custom then
         if use_window_glyphs then
-            button_style = string.format("{\\bord0\\shad0\\blur0\\1c&HCCC8C4&\\fscx%f\\fscy%f}",
-                                         100 * unit, 100 * unit)
+            button_style = string.format("{\\bord0\\shad0\\blur0\\1c&H%s&\\fscx%f\\fscy%f}",
+                                         foreground, 100 * unit, 100 * unit)
         else
-            button_style = string.format("{\\bord0\\blur0\\1c&HF5EAE0&\\fs%f\\fn%s}",
-                                         17 * unit, icon_font)
+            button_style = string.format("{\\bord0\\blur0\\1c&H%s&\\fs%f\\fn%s}",
+                                         foreground, 16 * unit, icon_font)
         end
     end
     local function button_content(name, icon)
@@ -1641,7 +1670,7 @@ local function window_controls(topbar)
     lo = add_layout("close")
     lo.geometry = alignment == "left" and first_geo or third_geo
     lo.style = button_style
-    if custom then ne.window_button = {hover = "382BC4", pressed = "32269F"} end
+    if custom then ne.window_button = title_bar_colors.close end
     if alignment == "left" then
         lo.hitbox = { x1 = 0 }
     end
@@ -1654,7 +1683,7 @@ local function window_controls(topbar)
     lo = add_layout("minimize")
     lo.geometry = alignment == "left" and second_geo or first_geo
     lo.style = button_style
-    if custom then ne.window_button = {hover = "423930", pressed = "57493C"} end
+    if custom then ne.window_button = title_bar_colors.button end
 
     -- Maximize: 🗖 /🗗
     ne = new_element("maximize", "button")
@@ -1668,12 +1697,12 @@ local function window_controls(topbar)
     lo = add_layout("maximize")
     lo.geometry = alignment == "left" and third_geo or second_geo
     lo.style = button_style
-    if custom then ne.window_button = {hover = "423930", pressed = "57493C"} end
+    if custom then ne.window_button = title_bar_colors.button end
 
     if custom then
-        local logo_size = 18 * unit
-        local logo_x = titlebox_left + 12 * unit
-        local title_x = logo_x + logo_size + 9 * unit
+        local logo_size = 16 * unit
+        local logo_x = titlebox_left + (35 * unit - logo_size) / 2
+        local title_x = titlebox_left + 39 * unit
         local title_right = titlebox_right - 8 * unit
         if logo_x + logo_size <= titlebox_right then
             osc_param.title_bar_logo = {x = logo_x, y = (height - logo_size) / 2, size = logo_size}
@@ -1688,8 +1717,9 @@ local function window_controls(topbar)
         end
         lo = add_layout("wctitle")
         lo.geometry = {x = title_x, y = button_y, an = 4, w = title_right - title_x, h = height}
-        lo.style = string.format("{\\bord0\\shad0\\blur0\\1c&HF5EAE0&\\fs%f\\q2\\clip(%f,0,%f,%f)}",
-                                 16 * unit, title_x, title_right, height)
+        lo.style = string.format("{\\bord0\\shad0\\1c&H%s&\\fn%s\\fs%f\\b0\\i0\\q2\\clip(%f,0,%f,%f)}",
+                                 foreground, title_bar_font, 14 * unit,
+                                 title_x, title_right, height)
         return
     end
 
@@ -3503,8 +3533,9 @@ observe_cached("window-maximized", function()
     request_init_resize()
 end)
 observe_cached("window-minimized", cancel_window_button)
-mp.observe_property("focused", "bool", function(_, focused)
-    if focused == false then cancel_window_button() end
+observe_cached("focused", function()
+    if state.focused == false then cancel_window_button() end
+    if custom_title_bar() then request_tick() end
 end)
 mp.observe_property("display-hidpi-scale", "number", request_init_resize)
 mp.observe_property("filename", "string", request_tick)
