@@ -356,7 +356,11 @@ local state = {
     showhide_enabled = false,
     windowcontrols_buttons = false,
     windowcontrols_title = false,
+    custom_window_input = false,
     custom_title_input = false,
+    window_minimized = false,
+    window_button_hover = nil,
+    window_button_press = nil,
     dmx_cache = 0,
     using_video_margins = false,
     border = true,
@@ -824,6 +828,42 @@ end
 
 local elements = {}
 
+local function window_button_at(pointer)
+    local areas = osc_param.areas["custom-window-controls"]
+    if not custom_title_bar() or state.window_minimized or not areas
+        or not pointer or not pointer.hover then
+        return
+    end
+
+    local sx, sy = get_virt_scale_factor()
+    if sx <= 0 or sy <= 0 then return end
+    local x, y = pointer.x * sx, pointer.y * sy
+    local area = areas[1]
+    if x < area.x1 or x >= area.x2 or y < area.y1 or y >= area.y2 then return end
+
+    for _, element in ipairs(elements) do
+        if element.window_button then
+            local x1, y1, x2, y2 = get_element_hitbox(element)
+            if x >= x1 and x < x2 and y >= y1 and y < y2 then return element end
+        end
+    end
+end
+
+local function update_window_hover(_, pointer)
+    local hovered = window_button_at(pointer)
+    if state.window_button_hover ~= hovered then
+        state.window_button_hover = hovered
+        request_tick()
+    end
+end
+
+local function cancel_window_button()
+    if not state.window_button_press and not state.window_button_hover then return end
+    state.window_button_press = nil
+    state.window_button_hover = nil
+    request_tick()
+end
+
 local function update_slider(element)
     local elem_geo = element.layout.geometry
     local r1 = 0
@@ -1043,6 +1083,20 @@ local function render_elements(master_ass)
         local style_ass = assdraw.ass_new()
         style_ass:merge(element.style_ass)
         ass_append_alpha(style_ass, element.layout.alpha, 0)
+
+        if element.window_button and state.window_button_hover == element then
+            local colors = element.window_button
+            local color = state.window_button_press == element and colors.pressed or colors.hover
+            local x1, y1, x2, y2 = get_hitbox_coords_geo(element.layout.geometry)
+            master_ass:new_event()
+            master_ass:pos(x1, y1)
+            master_ass:an(7)
+            master_ass:append("{\\bord0\\shad0\\1c&H" .. color .. "&}")
+            master_ass:draw_start()
+            master_ass:rect_cw(0, 0, x2 - x1, y2 - y1)
+            master_ass:draw_stop()
+            style_ass:append("{\\1c&HFFFFFF&}")
+        end
 
         if element.eventresponder and (state.active_element == n) then
 
@@ -1484,7 +1538,7 @@ local function window_controls(topbar)
         local left = math.max(inset, controlbox_left)
         local right = math.min(wc_geo.w - inset, controlbox_left + controlbox_w)
         if right > left then
-            add_area("window-controls", left, inset, right, height)
+            add_area("custom-window-controls", left, inset, right, height)
         end
         add_area("custom-title-bar", titlebox_left, inset, titlebox_right, height)
     else
@@ -1574,6 +1628,7 @@ local function window_controls(topbar)
     lo = add_layout("close")
     lo.geometry = alignment == "left" and first_geo or third_geo
     lo.style = button_style
+    if custom then ne.window_button = {hover = "382BC4", pressed = "32269F"} end
     if alignment == "left" then
         lo.hitbox = { x1 = 0 }
     end
@@ -1586,6 +1641,7 @@ local function window_controls(topbar)
     lo = add_layout("minimize")
     lo.geometry = alignment == "left" and second_geo or first_geo
     lo.style = button_style
+    if custom then ne.window_button = {hover = "423930", pressed = "57493C"} end
 
     -- Maximize: 🗖 /🗗
     ne = new_element("maximize", "button")
@@ -1599,6 +1655,7 @@ local function window_controls(topbar)
     lo = add_layout("maximize")
     lo.geometry = alignment == "left" and third_geo or second_geo
     lo.style = button_style
+    if custom then ne.window_button = {hover = "423930", pressed = "57493C"} end
 
     if custom then
         local logo_size = 18 * unit
@@ -3082,8 +3139,11 @@ local function render()
         -- between mouse-down and mouse-up (using the index active_element).
         request_tick()
     elseif state.initREQ then
+        -- Caption presses belong to the old layout and must not survive a resize.
+        state.window_button_press = nil
         osc_init()
         state.initREQ = false
+        update_window_hover(nil, mp.get_property_native("mouse-pos"))
 
         -- store initial mouse position
         if (state.last_mouseX == nil or state.last_mouseY == nil)
@@ -3169,6 +3229,8 @@ local function render()
                       function()
                           mp.enable_key_bindings("window-controls-title", "allow-vo-dragging")
                       end)
+    update_input_area("custom-window-controls", state.wc_visible, "custom_window_input",
+                      function() mp.enable_key_bindings("custom-window-controls") end)
     update_input_area("custom-title-bar", state.wc_visible, "custom_title_input",
                       function() mp.enable_key_bindings("custom-title-bar", "allow-vo-dragging") end)
 
@@ -3299,9 +3361,11 @@ tick = function()
             set_wc_visible(false)
             mp.disable_key_bindings("window-controls")
             mp.disable_key_bindings("window-controls-title")
+            mp.disable_key_bindings("custom-window-controls")
             mp.disable_key_bindings("custom-title-bar")
             state.windowcontrols_buttons = false
             state.windowcontrols_title = false
+            state.custom_window_input = false
             state.custom_title_input = false
         end
     end
@@ -3401,7 +3465,14 @@ observe_cached("fullscreen", function ()
 end)
 observe_cached("border", request_init_resize)
 observe_cached("title-bar", request_init_resize)
-observe_cached("window-maximized", request_init_resize)
+observe_cached("window-maximized", function()
+    cancel_window_button()
+    request_init_resize()
+end)
+observe_cached("window-minimized", cancel_window_button)
+mp.observe_property("focused", "bool", function(_, focused)
+    if focused == false then cancel_window_button() end
+end)
 mp.observe_property("display-hidpi-scale", "number", request_init_resize)
 mp.observe_property("filename", "string", request_tick)
 mp.observe_property("media-title", "string", request_tick)
@@ -3427,6 +3498,7 @@ mp.observe_property("vo-configured", "bool", request_tick)
 mp.observe_property("playback-time", "number", request_tick)
 observe_cached("osd-dimensions", request_init_resize)
 observe_cached("osd-scale-by-window", request_init_resize)
+mp.observe_property("mouse-pos", "native", update_window_hover)
 mp.observe_property('touch-pos', 'native', handle_touch)
 
 -- mouse show/hide bindings
@@ -3467,6 +3539,36 @@ mp.set_key_bindings({
                             end},
 }, "window-controls", "force")
 mp.enable_key_bindings("window-controls")
+
+mp.add_key_binding(nil, "window-button-click", function(event)
+    if event.canceled then
+        cancel_window_button()
+        return
+    end
+
+    local button = window_button_at(mp.get_property_native("mouse-pos"))
+    if event.event == "down" then
+        state.window_button_press = button
+        state.window_button_hover = button
+    elseif event.event == "up" or event.event == "press" then
+        local pressed = state.window_button_press
+        state.window_button_press = nil
+        state.window_button_hover = button
+        if button and (button == pressed or event.event == "press") then
+            local action = button.eventresponder.mbtn_left_up
+            if action then action() end
+        end
+    end
+    request_tick()
+end, {complex = true})
+
+mp.set_key_bindings({
+    {"mbtn_left", "script-binding " .. mp.get_script_name() .. "/window-button-click"},
+    {"mbtn_left_dbl", function()
+        state.window_button_press = nil
+        request_tick()
+    end},
+}, "custom-window-controls", "force")
 
 mp.set_key_bindings({
     {"mbtn_left_dbl", "cycle window-maximized"},
