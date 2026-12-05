@@ -1,6 +1,7 @@
 local assdraw = require 'mp.assdraw'
 local msg = require 'mp.msg'
 local opt = require 'mp.options'
+local platform = mp.get_property("platform")
 
 --
 -- Parameters
@@ -355,6 +356,7 @@ local state = {
     showhide_enabled = false,
     windowcontrols_buttons = false,
     windowcontrols_title = false,
+    custom_title_input = false,
     dmx_cache = 0,
     using_video_margins = false,
     border = true,
@@ -381,6 +383,14 @@ local logo_lines = {
     "{\\c&HDDDBDD&\\p6}m 1296 910 b 1296 1131 1117 1310 897 1310 676 1310 497 1131 497 910 497 689 676 511 897 511 1117 511 1296 689 1296 910{\\p0}",
     -- Triangle
     "{\\c&H691F69&\\p6}m 762 1113 l 762 708 b 881 776 1000 843 1119 911 1000 978 881 1046 762 1113{\\p0}",
+}
+
+local window_glyphs = {
+    minimize = "m 0 0 l 88 0 88 8 0 8",
+    maximize = "m 0 0 l 88 0 88 88 0 88 m 8 8 l 8 80 80 80 80 8",
+    restore = "m 0 16 l 72 16 72 88 0 88 m 8 24 l 8 80 64 80 64 24 " ..
+              "m 16 0 l 88 0 88 72 80 72 80 8 16 8",
+    close = "m 0 6 l 6 0 48 42 90 0 96 6 54 48 96 90 90 96 48 54 6 96 0 90 42 48",
 }
 
 local santa_hat_lines = {
@@ -1451,6 +1461,7 @@ local function window_controls(topbar)
     }
 
     local alignment = window_controls_alignment()
+    local use_window_glyphs = custom and (platform == "linux" or platform == "windows")
     local button_w = custom and math.min(36 * unit, wc_geo.w / 3) or 25
     local button_pad = custom and 0 or 5
     local controlbox_w = button_pad + 3 * button_w
@@ -1467,9 +1478,20 @@ local function window_controls(topbar)
         titlebox_right = wc_geo.w
     end
 
-    add_area("window-controls",
-             get_hitbox_coords(controlbox_left, wc_geo.y, wc_geo.an,
-                               controlbox_w, wc_geo.h))
+    if custom then
+        -- Leave the physical resize edges free of mouse bindings.
+        local inset = state.window_maximized and 0 or 8 * unit
+        local left = math.max(inset, controlbox_left)
+        local right = math.min(wc_geo.w - inset, controlbox_left + controlbox_w)
+        if right > left then
+            add_area("window-controls", left, inset, right, height)
+        end
+        add_area("custom-title-bar", titlebox_left, inset, titlebox_right, height)
+    else
+        add_area("window-controls",
+                 get_hitbox_coords(controlbox_left, wc_geo.y, wc_geo.an,
+                                   controlbox_w, wc_geo.h))
+    end
 
     local floating_buttons_only = user_opts.layout == "floating"
                                   and user_opts.floatingtitle
@@ -1523,7 +1545,19 @@ local function window_controls(topbar)
     local first_geo, second_geo, third_geo = button_geometry(1), button_geometry(2), button_geometry(3)
     local button_style = osc_styles.wcButtons
     if custom then
-        button_style = string.format("{\\bord0\\blur0\\1c&HF5EAE0&\\fs%f\\fn%s}", 17 * unit, icon_font)
+        if use_window_glyphs then
+            button_style = string.format("{\\bord0\\shad0\\blur0\\1c&HCCC8C4&\\fscx%f\\fscy%f}",
+                                         100 * unit, 100 * unit)
+        else
+            button_style = string.format("{\\bord0\\blur0\\1c&HF5EAE0&\\fs%f\\fn%s}",
+                                         17 * unit, icon_font)
+        end
+    end
+    local function button_content(name, icon)
+        if use_window_glyphs then
+            return "{\\p4}" .. window_glyphs[name] .. "{\\p0}"
+        end
+        return icon
     end
 
     -- Window control buttons use symbols in the custom mpv osd font
@@ -1535,7 +1569,7 @@ local function window_controls(topbar)
     -- Close: 🗙
     ne = new_element("close", "button")
     ne.is_wc = true
-    ne.content = icons.close
+    ne.content = button_content("close", icons.close)
     bind_mouse_buttons("close")
     lo = add_layout("close")
     lo.geometry = alignment == "left" and first_geo or third_geo
@@ -1547,7 +1581,7 @@ local function window_controls(topbar)
     -- Minimize: 🗕
     ne = new_element("minimize", "button")
     ne.is_wc = true
-    ne.content = icons.minimize
+    ne.content = button_content("minimize", icons.minimize)
     bind_mouse_buttons("minimize")
     lo = add_layout("minimize")
     lo.geometry = alignment == "left" and second_geo or first_geo
@@ -1557,9 +1591,9 @@ local function window_controls(topbar)
     ne = new_element("maximize", "button")
     ne.is_wc = true
     if state.window_maximized or state.fullscreen then
-        ne.content = icons.unmaximize
+        ne.content = button_content("restore", icons.unmaximize)
     else
-        ne.content = icons.maximize
+        ne.content = button_content("maximize", icons.maximize)
     end
     bind_mouse_buttons("maximize")
     lo = add_layout("maximize")
@@ -1567,31 +1601,25 @@ local function window_controls(topbar)
     lo.style = button_style
 
     if custom then
-        add_area("window-controls-title", titlebox_left, 0, titlebox_right, height)
-        local title_x = wc_geo.w / 2
-        local title_w = math.min(420 * unit, 0.56 * wc_geo.w,
-                                 2 * math.min(title_x - titlebox_left, titlebox_right - title_x)
-                                 - 16 * unit)
-        if title_w < 48 * unit then return end
-
-        ne = new_element("wc-title-background", "box")
-        ne.is_wc = true
-        lo = add_layout("wc-title-background")
-        lo.layer = 11
-        lo.geometry = {x = title_x - title_w / 2, y = 6 * unit, an = 7, w = title_w, h = 24 * unit}
-        lo.style = "{\\bord0\\blur0\\1c&H3B3024&}"
-        lo.box.radius = 6 * unit
+        local logo_size = 18 * unit
+        local logo_x = titlebox_left + 12 * unit
+        local title_x = logo_x + logo_size + 9 * unit
+        local title_right = titlebox_right - 8 * unit
+        if logo_x + logo_size <= titlebox_right then
+            osc_param.title_bar_logo = {x = logo_x, y = (height - logo_size) / 2, size = logo_size}
+        end
+        if title_x >= title_right then return end
 
         ne = new_element("wctitle", "button")
         ne.is_wc = true
         ne.content = function()
-            local title = mp.get_property("media-title", "mpv"):gsub("[\r\n]", " ")
+            local title = mp.get_property("filename", "mpv"):gsub("[\r\n]", " ")
             return mp.command_native({"escape-ass", title ~= "" and title or "mpv"})
         end
         lo = add_layout("wctitle")
-        lo.geometry = {x = title_x, y = button_y, an = 5, w = title_w, h = height}
-        lo.style = string.format("{\\bord0\\blur0\\1c&HF5EAE0&\\fs%f\\q2\\clip(%f,0,%f,%f)}",
-            16 * unit, title_x - title_w / 2 + 8 * unit, title_x + title_w / 2 - 8 * unit, height)
+        lo.geometry = {x = title_x, y = button_y, an = 4, w = title_right - title_x, h = height}
+        lo.style = string.format("{\\bord0\\shad0\\blur0\\1c&HF5EAE0&\\fs%f\\q2\\clip(%f,0,%f,%f)}",
+                                 16 * unit, title_x, title_right, height)
         return
     end
 
@@ -2451,6 +2479,7 @@ local function osc_init()
 
     osc_param.video_margins = {l = 0, r = 0, t = 0, b = 0}
     osc_param.title_bar_margin = 0
+    osc_param.title_bar_logo = nil
 
     elements = {}
 
@@ -3012,6 +3041,23 @@ local function enable_osc(enable)
     end
 end
 
+-- The logo paths use \p6 (32 drawing units per pixel) and a 1800-unit canvas.
+local function append_logo(ass, x, y, size, show_hat)
+    local scale = size * (32 * 100) / 1800
+    local prefix = string.format(
+        "{\\rDefault\\an7\\1a&H00&\\bord0\\shad0\\pos(%f,%f)\\fscx%f\\fscy%f}", x, y, scale, scale)
+    for _, line in ipairs(logo_lines) do
+        ass:new_event()
+        ass:append(prefix .. line)
+    end
+    if show_hat then
+        for _, line in ipairs(santa_hat_lines) do
+            ass:new_event()
+            ass:append(prefix .. line)
+        end
+    end
+end
+
 local function render()
     msg.trace("rendering")
     local mouseX, mouseY = get_virt_mouse_pos()
@@ -3123,6 +3169,8 @@ local function render()
                       function()
                           mp.enable_key_bindings("window-controls-title", "allow-vo-dragging")
                       end)
+    update_input_area("custom-title-bar", state.wc_visible, "custom_title_input",
+                      function() mp.enable_key_bindings("custom-title-bar", "allow-vo-dragging") end)
 
     if state.hide_timer then state.hide_timer.timeout = math.huge end
 
@@ -3165,6 +3213,10 @@ local function render()
     if state.osc_visible or state.wc_visible then
         render_elements(ass)
     end
+    local logo = osc_param.title_bar_logo
+    if state.wc_visible and logo then
+        append_logo(ass, logo.x, logo.y, logo.size)
+    end
 
     -- submit
     set_osd(state.osd, osc_param.playresy * osc_param.display_aspect,
@@ -3177,25 +3229,10 @@ local function render_logo()
     end
     local display_h = 360
     local display_w = display_h * state.osd_dimensions.aspect
-    -- logo is rendered at 2^(6-1) = 32 times resolution with size 1800x1800
-    local icon_x, icon_y = (display_w - 1800 / 32) / 2, (display_h - 1800 / 32) / 2
-    local line_prefix = ("{\\rDefault\\an7\\1a&H00&\\bord0\\shad0\\pos(%f,%f)}"):format(icon_x,
-                                                                                        icon_y)
-
+    local size = 1800 / 32
+    local icon_x, icon_y = (display_w - size) / 2, (display_h - size) / 2
     local ass = assdraw.ass_new()
-    -- mpv logo
-    for _, line in ipairs(logo_lines) do
-        ass:new_event()
-        ass:append(line_prefix .. line)
-    end
-
-    -- Santa hat
-    if is_december and not user_opts.greenandgrumpy then
-        for _, line in ipairs(santa_hat_lines) do
-            ass:new_event()
-            ass:append(line_prefix .. line)
-        end
-    end
+    append_logo(ass, icon_x, icon_y, size, is_december and not user_opts.greenandgrumpy)
 
     if state.idle_active then
         ass:new_event()
@@ -3262,8 +3299,10 @@ tick = function()
             set_wc_visible(false)
             mp.disable_key_bindings("window-controls")
             mp.disable_key_bindings("window-controls-title")
+            mp.disable_key_bindings("custom-title-bar")
             state.windowcontrols_buttons = false
             state.windowcontrols_title = false
+            state.custom_title_input = false
         end
     end
 
@@ -3364,6 +3403,7 @@ observe_cached("border", request_init_resize)
 observe_cached("title-bar", request_init_resize)
 observe_cached("window-maximized", request_init_resize)
 mp.observe_property("display-hidpi-scale", "number", request_init_resize)
+mp.observe_property("filename", "string", request_tick)
 mp.observe_property("media-title", "string", request_tick)
 observe_cached("idle-active", request_tick)
 
@@ -3427,6 +3467,10 @@ mp.set_key_bindings({
                             end},
 }, "window-controls", "force")
 mp.enable_key_bindings("window-controls")
+
+mp.set_key_bindings({
+    {"mbtn_left_dbl", "cycle window-maximized"},
+}, "custom-title-bar", "force")
 
 local function always_on(val)
     if state.enabled then

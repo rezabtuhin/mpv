@@ -1218,18 +1218,29 @@ static void release_all_keys(struct vo *vo)
 static void vo_x11_begin_dragging(struct vo *vo)
 {
     struct vo_x11_state *x11 = vo->x11;
-    XEvent Event = x11->last_button_event;
-    if (Event.type == ButtonPress && !x11->fs &&
-        !mp_input_test_dragging(x11->input_ctx, Event.xmotion.x,
-                                                Event.xmotion.y))
+    XButtonEvent event = x11->last_button_event.xbutton;
+    if (event.type == ButtonPress && !x11->fs &&
+        !mp_input_test_dragging(x11->input_ctx, event.x, event.y))
     {
+        long direction = 8; // _NET_WM_MOVERESIZE_MOVE
+        if (event.button == Button1 && !x11->opts->border &&
+            !x11->opts->window_maximized && !x11->parent)
+        {
+            // _NET_WM_MOVERESIZE directions for the eight edges and the interior.
+            static const long directions[3][3] = {{0, 1, 2}, {7, 8, 3}, {6, 5, 4}};
+            int edge = MPMAX(1, lrint(5 * x11->dpi_scale));
+            int col = event.x < edge ? 0 : event.x >= RC_W(x11->winrc) - edge ? 2 : 1;
+            int row = event.y < edge ? 0 : event.y >= RC_H(x11->winrc) - edge ? 2 : 1;
+            direction = directions[row][col];
+        }
+
         mp_input_put_key(x11->input_ctx, MP_INPUT_RELEASE_ALL);
         XUngrabPointer(x11->display, CurrentTime);
 
         long params[5] = {
-            Event.xmotion.x_root, Event.xmotion.y_root,
-            8, // _NET_WM_MOVERESIZE_MOVE
-            Event.xbutton.button,
+            event.x_root, event.y_root,
+            direction,
+            event.button,
             1, // source indication: normal
         };
         x11_send_ewmh_msg(x11, "_NET_WM_MOVERESIZE", params);
