@@ -54,6 +54,7 @@ local user_opts = {
     sub_margins = false,        -- adjust sub-margin-y to not overlap with OSC
     osd_margins = true,         -- adjust osd-margin-y to not overlap with OSC
     windowcontrols = "auto",    -- whether to show window controls
+    customtitlebar = mp.get_property("options/player-operation-mode") == "pseudo-gui",
     windowcontrols_alignment = "right", -- which side to show window controls on
     windowcontrols_independent = true, -- show window controls and bottom bar independently
     floatingtitle = true,         -- show title in the floating layout?
@@ -243,6 +244,7 @@ local osc_param = { -- calculated by osc_init()
     display_aspect = 1,
     unscaled_y = 0,
     areas = {},
+    title_bar_margin = 0,
     video_margins = {
         l = 0, r = 0, t = 0, b = 0,         -- left/right/top/bottom
     },
@@ -352,9 +354,11 @@ local state = {
     input_enabled = true,
     showhide_enabled = false,
     windowcontrols_buttons = false,
+    windowcontrols_title = false,
     dmx_cache = 0,
     using_video_margins = false,
     border = true,
+    title_bar = true,
     window_maximized = false,
     osd = mp.create_osd_overlay("ass-events"),
     logo_osd = mp.create_osd_overlay("ass-events"),
@@ -649,16 +653,17 @@ end
 
 local function update_margins()
     local use_margins = get_hidetimeout() < 0 or user_opts.dynamic_margins
+    local title_margin = state.wc_visible and osc_param.title_bar_margin or 0
     local top_vis = (user_opts.layout:find("top") and state.osc_visible) or state.wc_visible
     local bottom_vis = user_opts.layout:find("bottom") and state.osc_visible
     local margins = {
         l = use_margins and osc_param.video_margins.l or 0,
         r = use_margins and osc_param.video_margins.r or 0,
-        t = (use_margins and top_vis) and osc_param.video_margins.t or 0,
+        t = math.max(title_margin, (use_margins and top_vis) and osc_param.video_margins.t or 0),
         b = (use_margins and bottom_vis) and osc_param.video_margins.b or 0,
     }
 
-    if user_opts.boxvideo then
+    if user_opts.boxvideo or title_margin > 0 then
         -- check whether any margin option has a non-default value
         local margins_used = false
 
@@ -672,7 +677,8 @@ local function update_margins()
 
         if not margins_used then
             for _, mopt in ipairs(margins_opts) do
-                local v = margins[mopt[1]]
+                local v = user_opts.boxvideo and margins[mopt[1]]
+                          or (mopt[1] == "t" and title_margin or 0)
                 if v ~= 0 or state.using_video_margins then
                     mp.set_property_number(mopt[2], v)
                     state.using_video_margins = true
@@ -693,7 +699,8 @@ local function update_margins()
                 margin = margins.b
             end
         end
-        if ent == "sub" and user_opts.boxvideo and mp.get_property_bool("sub-use-margins") then
+        if ent == "sub" and (user_opts.boxvideo or title_margin > 0)
+            and mp.get_property_bool("sub-use-margins") then
             margin = 0
         end
         return margin * osc_param.playresy
@@ -772,7 +779,22 @@ local function update_tracklist(_, track_list)
 end
 
 -- WindowControl helpers
+local function custom_title_bar()
+    return user_opts.customtitlebar and not state.fullscreen
+           and not (state.border and state.title_bar) and user_opts.windowcontrols ~= "no"
+end
+
+local function title_bar_unit()
+    local dpi = mp.get_property_number("display-hidpi-scale", 1)
+    return osc_param.playresy * dpi / math.max(state.osd_dimensions.h, 144 * dpi)
+end
+
+local custom_title_bar_height = 36
+
 local function window_controls_enabled()
+    if user_opts.customtitlebar and state.fullscreen and not (state.border and state.title_bar) then
+        return false
+    end
     local val = user_opts.windowcontrols
     if val == "auto" then
         return not (state.border and state.title_bar)
@@ -1417,16 +1439,21 @@ end
 
 -- Window Controls
 local function window_controls(topbar)
+    local custom = custom_title_bar()
+    local unit = custom and title_bar_unit() or 1
+    local height = custom and custom_title_bar_height * unit or 30
     local wc_geo = {
         x = 0,
-        y = 30 + user_opts.barmargin,
+        y = height + (custom and 0 or user_opts.barmargin),
         an = 1,
         w = osc_param.playresx,
-        h = 30,
+        h = height,
     }
 
     local alignment = window_controls_alignment()
-    local controlbox_w = window_control_box_width
+    local button_w = custom and math.min(36 * unit, wc_geo.w / 3) or 25
+    local button_pad = custom and 0 or 5
+    local controlbox_w = button_pad + 3 * button_w
     local titlebox_w = wc_geo.w - controlbox_w
 
     -- Default alignment is "right"
@@ -1454,7 +1481,11 @@ local function window_controls(topbar)
     ne.is_wc = true
     lo = add_layout("wcbar")
     lo.layer = 10
-    if floating_buttons_only then
+    if custom then
+        lo.geometry = wc_geo
+        lo.style = "{\\bord0\\blur0\\1c&H251D16&}"
+        osc_param.title_bar_margin = height / osc_param.playresy
+    elseif floating_buttons_only then
         -- Compact background behind buttons only
         lo.alpha[1] = user_opts.floatingalpha
         local blur_extend = 4
@@ -1484,12 +1515,16 @@ local function window_controls(topbar)
     end
 
     local button_y = wc_geo.y - (wc_geo.h / 2)
-    local first_geo =
-        {x = controlbox_left + 5, y = button_y, an = 4, w = 25, h = wc_geo.h}
-    local second_geo =
-        {x = controlbox_left + 30, y = button_y, an = 4, w = 25, h = wc_geo.h}
-    local third_geo =
-        {x = controlbox_left + 55, y = button_y, an = 4, w = 25, h = wc_geo.h}
+    local function button_geometry(index)
+        local x = controlbox_left + button_pad + (index - 1) * button_w
+        if custom then x = x + button_w / 2 end
+        return {x = x, y = button_y, an = custom and 5 or 4, w = button_w, h = wc_geo.h}
+    end
+    local first_geo, second_geo, third_geo = button_geometry(1), button_geometry(2), button_geometry(3)
+    local button_style = osc_styles.wcButtons
+    if custom then
+        button_style = string.format("{\\bord0\\blur0\\1c&HF5EAE0&\\fs%f\\fn%s}", 17 * unit, icon_font)
+    end
 
     -- Window control buttons use symbols in the custom mpv osd font
     -- because the official unicode codepoints are sufficiently
@@ -1504,7 +1539,7 @@ local function window_controls(topbar)
     bind_mouse_buttons("close")
     lo = add_layout("close")
     lo.geometry = alignment == "left" and first_geo or third_geo
-    lo.style = osc_styles.wcButtons
+    lo.style = button_style
     if alignment == "left" then
         lo.hitbox = { x1 = 0 }
     end
@@ -1516,7 +1551,7 @@ local function window_controls(topbar)
     bind_mouse_buttons("minimize")
     lo = add_layout("minimize")
     lo.geometry = alignment == "left" and second_geo or first_geo
-    lo.style = osc_styles.wcButtons
+    lo.style = button_style
 
     -- Maximize: 🗖 /🗗
     ne = new_element("maximize", "button")
@@ -1529,7 +1564,36 @@ local function window_controls(topbar)
     bind_mouse_buttons("maximize")
     lo = add_layout("maximize")
     lo.geometry = alignment == "left" and third_geo or second_geo
-    lo.style = osc_styles.wcButtons
+    lo.style = button_style
+
+    if custom then
+        add_area("window-controls-title", titlebox_left, 0, titlebox_right, height)
+        local title_x = wc_geo.w / 2
+        local title_w = math.min(420 * unit, 0.56 * wc_geo.w,
+                                 2 * math.min(title_x - titlebox_left, titlebox_right - title_x)
+                                 - 16 * unit)
+        if title_w < 48 * unit then return end
+
+        ne = new_element("wc-title-background", "box")
+        ne.is_wc = true
+        lo = add_layout("wc-title-background")
+        lo.layer = 11
+        lo.geometry = {x = title_x - title_w / 2, y = 6 * unit, an = 7, w = title_w, h = 24 * unit}
+        lo.style = "{\\bord0\\blur0\\1c&H3B3024&}"
+        lo.box.radius = 6 * unit
+
+        ne = new_element("wctitle", "button")
+        ne.is_wc = true
+        ne.content = function()
+            local title = mp.get_property("media-title", "mpv"):gsub("[\r\n]", " ")
+            return mp.command_native({"escape-ass", title ~= "" and title or "mpv"})
+        end
+        lo = add_layout("wctitle")
+        lo.geometry = {x = title_x, y = button_y, an = 5, w = title_w, h = height}
+        lo.style = string.format("{\\bord0\\blur0\\1c&HF5EAE0&\\fs%f\\q2\\clip(%f,0,%f,%f)}",
+            16 * unit, title_x - title_w / 2 + 8 * unit, title_x + title_w / 2 - 8 * unit, height)
+        return
+    end
 
     -- deadzone below window controls
     local sh_area_y0, sh_area_y1
@@ -1884,7 +1948,7 @@ local function bar_layout(direction, slim)
     -- Special topbar handling when window controls are present
     local padwc_l
     local padwc_r
-    if direction < 0 or not window_controls_enabled() then
+    if direction < 0 or not window_controls_enabled() or custom_title_bar() then
         padwc_l = 0
         padwc_r = 0
     elseif window_controls_alignment() == "left" then
@@ -1903,7 +1967,7 @@ local function bar_layout(direction, slim)
     -- Limits for the hitbox extensions of the edge buttons,
     -- considering the position of window controls
     local edge_x1, edge_x2 = 0, math.huge
-    if direction > 0 and window_controls_enabled() then
+    if direction > 0 and window_controls_enabled() and not custom_title_bar() then
         if window_controls_alignment() == "left" then
             edge_x1 = window_control_box_width
         else
@@ -1913,14 +1977,17 @@ local function bar_layout(direction, slim)
 
     osc_geo.y = direction * (osc_geo.h - 2 + user_opts.barmargin)
     osc_geo.w = osc_param.playresx + 4
+    local title_height = custom_title_bar() and custom_title_bar_height * title_bar_unit() or 0
     if direction < 0 then
         osc_geo.y = osc_geo.y + osc_param.playresy
+    elseif title_height > 0 then
+        osc_geo.y = osc_geo.y + title_height + 2
     end
 
     if direction < 0 then
         osc_param.video_margins.b = osc_geo.h / osc_param.playresy
     else
-        osc_param.video_margins.t = osc_geo.h / osc_param.playresy
+        osc_param.video_margins.t = (osc_geo.h + title_height) / osc_param.playresy
     end
 
     local line1 = osc_geo.y - direction * 12
@@ -1934,7 +2001,7 @@ local function bar_layout(direction, slim)
     local sh_area_y0, sh_area_y1
     if direction > 0 then
         -- deadzone below OSC
-        sh_area_y0 = user_opts.barmargin
+        sh_area_y0 = user_opts.barmargin + title_height
         sh_area_y1 = osc_geo.y + get_align(1 - (2 * user_opts.deadzonesize),
                                            osc_param.playresy - osc_geo.y, 0, 0)
     else
@@ -2383,6 +2450,7 @@ local function osc_init()
     state.active_element = nil
 
     osc_param.video_margins = {l = 0, r = 0, t = 0, b = 0}
+    osc_param.title_bar_margin = 0
 
     elements = {}
 
@@ -2752,11 +2820,12 @@ local function show_bar(label, showtime_key, visible_key, anitype_key, set_visib
 end
 
 local function show_osc()
-    if state.idle then return end
+    if state.idle_active or (not state.fullscreen and not user_opts.showwindowed) then return end
     show_bar("osc", "showtime", "osc_visible", "anitype", osc_visible)
 end
 
 local function show_wc()
+    if custom_title_bar() then return end
     show_bar("wc",  "wc_showtime", "wc_visible",  "wc_anitype", set_wc_visible)
 end
 
@@ -2782,6 +2851,7 @@ local function hide_osc()
 end
 
 local function hide_wc()
+    if custom_title_bar() then return end
     hide_bar("wc", "wc_visible", "wc_anitype", set_wc_visible)
 end
 
@@ -2982,6 +3052,13 @@ local function render()
         state.mouse_stateREQ = false
     end
 
+    if custom_title_bar() then
+        state.wc_anitype, state.wc_showtime = nil, nil
+        if not state.wc_visible then set_wc_visible(true) end
+    elseif not window_controls_enabled() and state.wc_visible then
+        state.wc_anitype, state.wc_showtime = nil, nil
+        set_wc_visible(false)
+    end
 
     -- fade animation
     local function run_fade(anitype_key, anistart_key, animation_key, set_visible)
@@ -3026,15 +3103,15 @@ local function render()
     --mouse input area
     local function update_input_area(area_name, visible, enabled_key, enable_fn)
         local areas = osc_param.areas[area_name]
-        if not areas then return end
-        for _,cords in ipairs(areas) do
-            if visible then
+        visible = visible and areas ~= nil
+        if visible then
+            for _, cords in ipairs(areas) do
                 set_virt_mouse_area(cords.x1, cords.y1, cords.x2, cords.y2, area_name)
             end
-            if visible ~= state[enabled_key] then
-                if visible then enable_fn() else mp.disable_key_bindings(area_name) end
-                state[enabled_key] = visible
-            end
+        end
+        if visible ~= state[enabled_key] then
+            if visible then enable_fn() else mp.disable_key_bindings(area_name) end
+            state[enabled_key] = visible
         end
     end
 
@@ -3136,12 +3213,13 @@ tick = function()
         state.marginsREQ = false
     end
 
-    if not state.enabled then return end
+    local custom = custom_title_bar()
+    if not state.enabled and not custom and not state.wc_visible then return end
 
     if state.idle_active then
         -- render idle message
         msg.trace("idle message")
-        if user_opts.idlescreen then
+        if state.enabled and user_opts.idlescreen then
             render_logo()
         else
             render_wipe(state.logo_osd)
@@ -3151,7 +3229,7 @@ tick = function()
         if state.osc_visible then
             osc_visible(false)
         end
-        if window_controls_enabled() then
+        if custom or (state.enabled and window_controls_enabled()) or state.wc_visible then
             render()
         else
             render_wipe(state.osd)
@@ -3161,10 +3239,14 @@ tick = function()
                 state.showhide_enabled = false
             end
         end
-    elseif state.fullscreen and user_opts.showfullscreen
-        or (not state.fullscreen and user_opts.showwindowed) then
+    elseif custom or (state.enabled and
+        ((state.fullscreen and user_opts.showfullscreen)
+         or (not state.fullscreen and user_opts.showwindowed))) then
 
-        if state.no_video and state.file_loaded and user_opts.audioonlyscreen then
+        if not user_opts.showwindowed and not state.fullscreen and state.osc_visible then
+            osc_visible(false)
+        end
+        if state.enabled and state.no_video and state.file_loaded and user_opts.audioonlyscreen then
             render_logo()
         else
             render_wipe(state.logo_osd)
@@ -3175,6 +3257,14 @@ tick = function()
         -- Flush OSD
         render_wipe(state.osd)
         render_wipe(state.logo_osd)
+        if state.wc_visible then
+            state.wc_anitype, state.wc_showtime = nil, nil
+            set_wc_visible(false)
+            mp.disable_key_bindings("window-controls")
+            mp.disable_key_bindings("window-controls-title")
+            state.windowcontrols_buttons = false
+            state.windowcontrols_title = false
+        end
     end
 
     state.tick_last_time = mp.get_time()
@@ -3273,6 +3363,8 @@ end)
 observe_cached("border", request_init_resize)
 observe_cached("title-bar", request_init_resize)
 observe_cached("window-maximized", request_init_resize)
+mp.observe_property("display-hidpi-scale", "number", request_init_resize)
+mp.observe_property("media-title", "string", request_tick)
 observe_cached("idle-active", request_tick)
 
 mp.register_event("file-loaded", function()
@@ -3329,7 +3421,10 @@ mp.enable_key_bindings("input")
 
 mp.set_key_bindings({
     {"mbtn_left",           function() process_event("mbtn_left", "up") end,
-                            function() process_event("mbtn_left", "down")  end},
+                            function()
+                                state.mouse_in_window = true
+                                process_event("mbtn_left", "down")
+                            end},
 }, "window-controls", "force")
 mp.enable_key_bindings("window-controls")
 
@@ -3387,6 +3482,7 @@ local function visibility_mode(mode, no_osd)
     mp.disable_key_bindings("input")
     mp.disable_key_bindings("window-controls")
     state.input_enabled = false
+    state.windowcontrols_buttons = false
 
     state.mouse_stateREQ = old_vis == "never" and mode ~= "never"
     update_margins()
@@ -3422,7 +3518,7 @@ mp.register_script_message("osc-show", show_osc)
 mp.register_script_message("osc-hide", function ()
     if user_opts.visibility == "auto" then
         osc_visible(false)
-        set_wc_visible(false)
+        if not custom_title_bar() then set_wc_visible(false) end
     end
 end)
 mp.add_key_binding(nil, "visibility", function() visibility_mode("cycle") end)

@@ -377,6 +377,11 @@ int mp_initialize(struct MPContext *mpctx, char **options)
     if (opts->operation_mode == 1) {
         m_config_set_profile(mpctx->mconfig, "builtin-pseudo-gui",
                              M_SETOPT_NO_OVERWRITE);
+#if HAVE_LUA
+        if (opts->lua_load_osc)
+            m_config_set_profile(mpctx->mconfig, "custom-title-bar",
+                                 M_SETOPT_NO_OVERWRITE);
+#endif
         m_config_set_profile(mpctx->mconfig, "pseudo-gui", 0);
     }
 

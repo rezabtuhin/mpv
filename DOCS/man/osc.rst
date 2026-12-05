@@ -15,6 +15,14 @@ By default, the OSC will show up whenever the mouse is moved inside the
 player window and will hide if the mouse is not moved outside the OSC for
 0.5 seconds or if the mouse leaves the window.
 
+Desktop launches in pseudo-GUI mode use mpv's custom title bar by default.
+It stays visible in windowed mode, shows the current media title, and provides
+buttons to minimize, maximize or restore, and close the window. Drag the title
+area to move the window. For a command-line launch, use
+``--profile=custom-title-bar``. Use ``--border=yes`` after the profile to restore
+your system's window decorations. The custom title bar requires Lua support
+and a windowing backend that supports borderless windows.
+
 The Interface
 ~~~~~~~~~~~~~
 
@@ -453,6 +461,13 @@ Configurable Options
 
     Whether to show window controls independently of the OSC, or show them
     together.
+
+``customtitlebar``
+    Default: yes in pseudo-GUI mode, no otherwise
+
+    Use a persistent title bar in undecorated windows. The title bar reserves
+    space above the video and disappears in fullscreen. The existing
+    ``windowcontrols`` setting can disable it.
 
 ``windowcontrols_alignment``
     Default: right
