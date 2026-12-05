@@ -350,6 +350,7 @@ local state = {
     mute = false,
     osd_dimensions = {w = 0, h = 0, aspect = 0},
     osd_scale_by_window = false,
+    vo_configured = false,
     file_loaded = false,
     enabled = true,
     input_enabled = true,
@@ -483,6 +484,7 @@ end
 
 local function set_virt_mouse_area(x0, y0, x1, y1, name)
     local sx, sy = get_virt_scale_factor()
+    if sx <= 0 or sy <= 0 then return end
     mp.set_mouse_area(x0 / sx, y0 / sy, x1 / sx, y1 / sy, name)
 end
 
@@ -677,7 +679,12 @@ local function update_margins()
         b = (use_margins and bottom_vis) and osc_param.video_margins.b or 0,
     }
 
-    if user_opts.boxvideo or title_margin > 0 then
+    -- An idle window only has OSD content. Changing video margins during its
+    -- resize would schedule another redraw for geometry with no video in it.
+    local idle_title = title_margin > 0 and (state.idle_active or not state.file_loaded)
+    local box_video = user_opts.boxvideo and not idle_title
+    local video_title_margin = not idle_title and title_margin or 0
+    if box_video or video_title_margin > 0 then
         -- check whether any margin option has a non-default value
         local margins_used = false
 
@@ -691,8 +698,8 @@ local function update_margins()
 
         if not margins_used then
             for _, mopt in ipairs(margins_opts) do
-                local v = user_opts.boxvideo and margins[mopt[1]]
-                          or (mopt[1] == "t" and title_margin or 0)
+                local v = box_video and margins[mopt[1]]
+                          or (mopt[1] == "t" and video_title_margin or 0)
                 if v ~= 0 or state.using_video_margins then
                     mp.set_property_number(mopt[2], v)
                     state.using_video_margins = true
@@ -713,7 +720,7 @@ local function update_margins()
                 margin = margins.b
             end
         end
-        if ent == "sub" and (user_opts.boxvideo or title_margin > 0)
+        if ent == "sub" and (box_video or video_title_margin > 0)
             and mp.get_property_bool("sub-use-margins") then
             margin = 0
         end
@@ -760,6 +767,7 @@ local function request_init_resize()
 end
 
 local function render_wipe(osd)
+    if osd.data == "" then return end
     msg.trace("render_wipe()")
     osd.data = "" -- allows set_osd to immediately update on enable
     osd:remove()
@@ -2906,7 +2914,10 @@ local function show_bar(label, showtime_key, visible_key, anitype_key, set_visib
 end
 
 local function show_osc()
-    if state.idle_active or (not state.fullscreen and not user_opts.showwindowed) then return end
+    if state.idle_active or (custom_title_bar() and not state.file_loaded)
+        or (not state.fullscreen and not user_opts.showwindowed) then
+        return
+    end
     show_bar("osc", "showtime", "osc_visible", "anitype", osc_visible)
 end
 
@@ -3072,7 +3083,7 @@ local function process_event(source, what)
 end
 
 local function do_enable_keybindings()
-    if state.enabled then
+    if state.enabled and state.vo_configured then
         if not state.showhide_enabled then
             mp.enable_key_bindings("showhide", "allow-vo-dragging+allow-hide-cursor")
             mp.enable_key_bindings("showhide_wc", "allow-vo-dragging+allow-hide-cursor")
@@ -3115,7 +3126,20 @@ local function append_logo(ass, x, y, size, show_hat)
     end
 end
 
-local function render()
+local function append_idle_screen(ass, width, height)
+    local scale = height / 360
+    local size = (1800 / 32) * scale
+    append_logo(ass, (width - size) / 2, (height - size) / 2, size,
+                is_december and not user_opts.greenandgrumpy)
+    if state.idle_active then
+        ass:new_event()
+        ass:pos(width / 2, (height - size) / 2 + 65 * scale)
+        ass:an(8)
+        ass:append("Drop files or URLs to play here.")
+    end
+end
+
+local function render(show_idle_screen)
     msg.trace("rendering")
     local mouseX, mouseY = get_virt_mouse_pos()
     local now = mp.get_time()
@@ -3270,6 +3294,10 @@ local function render()
 
     -- actual rendering
     local ass = assdraw.ass_new()
+    local width, height = osc_param.playresx, osc_param.playresy
+    if show_idle_screen then
+        append_idle_screen(ass, width, height)
+    end
 
     -- actual OSC
     if state.osc_visible or state.wc_visible then
@@ -3281,32 +3309,29 @@ local function render()
     end
 
     -- submit
-    set_osd(state.osd, osc_param.playresy * osc_param.display_aspect,
-            osc_param.playresy, ass.text, 1000)
+    set_osd(state.osd, width, height, ass.text, 1000)
 end
 
-local function render_logo()
-    if state.osd_dimensions.aspect == 0 then
+local function render_logo(show)
+    if not show then
+        render_wipe(state.logo_osd)
         return
     end
     local display_h = 360
     local display_w = display_h * state.osd_dimensions.aspect
-    local size = 1800 / 32
-    local icon_x, icon_y = (display_w - size) / 2, (display_h - size) / 2
     local ass = assdraw.ass_new()
-    append_logo(ass, icon_x, icon_y, size, is_december and not user_opts.greenandgrumpy)
-
-    if state.idle_active then
-        ass:new_event()
-        ass:pos(display_w / 2, icon_y + 65)
-        ass:an(8)
-        ass:append("Drop files or URLs to play here.")
-    end
+    append_idle_screen(ass, display_w, display_h)
     set_osd(state.logo_osd, display_w, display_h, ass.text, -1000)
 end
 
 -- called by mpv on every frame
 tick = function()
+    if not state.vo_configured or not state.osd_dimensions or state.osd_dimensions.aspect <= 0 then
+        render_wipe(state.osd)
+        render_wipe(state.logo_osd)
+        return
+    end
+
     if state.marginsREQ == true then
         update_margins()
         state.marginsREQ = false
@@ -3315,21 +3340,19 @@ tick = function()
     local custom = custom_title_bar()
     if not state.enabled and not custom and not state.wc_visible then return end
 
-    if state.idle_active then
+    if state.idle_active or (custom and not state.file_loaded) then
         -- render idle message
         msg.trace("idle message")
-        if state.enabled and user_opts.idlescreen then
-            render_logo()
-        else
-            render_wipe(state.logo_osd)
-        end
+        local show_logo = state.idle_active and state.enabled and user_opts.idlescreen
+        render_logo(show_logo and not custom)
 
         -- Hide main OSC but keep window controls functional
         if state.osc_visible then
             osc_visible(false)
         end
         if custom or (state.enabled and window_controls_enabled()) or state.wc_visible then
-            render()
+            -- Publish the idle content and title bar together when the window resizes.
+            render(show_logo and custom)
         else
             render_wipe(state.osd)
             if state.showhide_enabled then
@@ -3345,13 +3368,10 @@ tick = function()
         if not user_opts.showwindowed and not state.fullscreen and state.osc_visible then
             osc_visible(false)
         end
-        if state.enabled and state.no_video and state.file_loaded and user_opts.audioonlyscreen then
-            render_logo()
-        else
-            render_wipe(state.logo_osd)
-        end
+        local show_logo = state.enabled and state.no_video and state.file_loaded and user_opts.audioonlyscreen
+        render_logo(show_logo and not custom)
         -- render the OSC
-        render()
+        render(show_logo and custom)
     else
         -- Flush OSD
         render_wipe(state.osd)
@@ -3476,15 +3496,24 @@ end)
 mp.observe_property("display-hidpi-scale", "number", request_init_resize)
 mp.observe_property("filename", "string", request_tick)
 mp.observe_property("media-title", "string", request_tick)
-observe_cached("idle-active", request_tick)
+observe_cached("idle-active", function()
+    state.marginsREQ = true
+    if custom_title_bar() and user_opts.visibility == "always" then show_osc() end
+    request_tick()
+end)
 
 mp.register_event("file-loaded", function()
     state.file_loaded = true
     state.no_video = mp.get_property_native("current-tracks/video") == nil
+    state.marginsREQ = true
+    if custom_title_bar() and user_opts.visibility == "always" then
+        show_osc()
+    end
     request_tick()
 end)
 mp.add_hook("on_unload", 50, function()
     state.file_loaded = false
+    state.marginsREQ = true
     disable_thumbnail()
     request_tick()
 end)
@@ -3494,7 +3523,7 @@ observe_cached("pause", request_tick)
 observe_cached("volume", request_tick)
 observe_cached("mute", request_tick)
 observe_cached("demuxer-cache-state", request_tick)
-mp.observe_property("vo-configured", "bool", request_tick)
+observe_cached("vo-configured", request_init_resize)
 mp.observe_property("playback-time", "number", request_tick)
 observe_cached("osd-dimensions", request_init_resize)
 observe_cached("osd-scale-by-window", request_init_resize)
