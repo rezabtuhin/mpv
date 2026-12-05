@@ -724,6 +724,11 @@ local function update_margins()
             and mp.get_property_bool("sub-use-margins") then
             margin = 0
         end
+        if ent == "osd" then
+            -- The OSD offset is an integer in 720-line units or window pixels.
+            local height = state.osd_scale_by_window and 720 or state.osd_dimensions.h
+            return math.ceil(margin * height)
+        end
         return margin * osc_param.playresy
     end
     mp.set_property_number("sub-margin-y-offset", get_margin("sub"))
@@ -3527,6 +3532,10 @@ observe_cached("vo-configured", request_init_resize)
 mp.observe_property("playback-time", "number", request_tick)
 observe_cached("osd-dimensions", request_init_resize)
 observe_cached("osd-scale-by-window", request_init_resize)
+mp.observe_property("osd-align-y", "string", function()
+    state.marginsREQ = true
+    request_tick()
+end)
 mp.observe_property("mouse-pos", "native", update_window_hover)
 mp.observe_property('touch-pos', 'native', handle_touch)
 

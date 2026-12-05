@@ -440,9 +440,11 @@ Configurable Options
 ``osd_margins``
     Default: yes
 
-    Whether to adjust the OSD margin so that OSD text does not overlap
-    with the OSC. Requires ``dynamic_margins`` or ``visibility=always`` to
-    take effect. Uses ``--osd-margin-y-offset`` to apply the adjustment.
+    Whether to adjust the OSD margin so that OSD text clears the OSC.
+    The custom title bar always reserves its height for top-aligned text
+    when this setting is enabled. Other OSC margins require
+    ``dynamic_margins`` or ``visibility=always``. The adjustment uses
+    ``--osd-margin-y-offset``.
 
 ``windowcontrols``
     Default: auto (Show window controls if there is no window border/title-bar)
