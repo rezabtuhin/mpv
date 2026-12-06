@@ -59,6 +59,7 @@ typedef struct mp_vo_opts {
     struct m_geometry autofit_larger;
     struct m_geometry autofit_smaller;
     double window_scale;
+    int window_content_top_padding;
 
     bool auto_window_resize;
     bool recenter;

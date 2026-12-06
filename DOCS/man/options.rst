@@ -3797,6 +3797,12 @@ Window
     this actually works depends on the VO backend.
     (Ignored in fullscreen mode.)
 
+``--window-content-top-padding=<pixels>``
+    Add this many display-scaled pixels to the preferred height of an
+    undecorated window to make room for controls above the video. The custom
+    title-bar profile uses this sizing hint. The default is 0. An explicit
+    ``--geometry`` with both dimensions still specifies the full window size.
+
 ``--monitoraspect=<ratio>``
     Set the aspect ratio of your monitor or TV screen. A value of 0 disables a
     previous setting (e.g. in the config file). Overrides the

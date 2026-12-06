@@ -1842,6 +1842,35 @@ bool vo_x11_create_vo_window(struct vo *vo, XVisualInfo *vis,
     return !!x11->window;
 }
 
+static struct m_geometry vo_x11_workarea_size(struct vo_x11_state *x11)
+{
+    unsigned long desktop = 0;
+    x11_get_property_copy(x11, x11->rootwin, XA(x11, _NET_CURRENT_DESKTOP),
+                          XA_CARDINAL, 32, &desktop, sizeof(desktop));
+
+    int len;
+    unsigned long *areas = x11_get_property(x11, x11->rootwin, XA(x11, _NET_WORKAREA),
+                                            XA_CARDINAL, 32, &len);
+    struct m_geometry bounds = {0};
+    if (areas && desktop < len / 4) {
+        const unsigned long *area = &areas[desktop * 4];
+        int32_t x = area[0], y = area[1];
+        struct mp_rect workarea = {
+            x, y,
+            MPMIN(INT_MAX, (int64_t)x + (uint32_t)area[2]),
+            MPMIN(INT_MAX, (int64_t)y + (uint32_t)area[3]),
+        };
+        if (mp_rect_intersection(&workarea, &x11->screenrc)) {
+            bounds = (struct m_geometry){
+                .w = RC_W(workarea), .h = RC_H(workarea), .wh_valid = true,
+            };
+        }
+    }
+    if (areas)
+        XFree(areas);
+    return bounds;
+}
+
 // Resize the window (e.g. new file, or video resolution change)
 void vo_x11_config_vo_window(struct vo *vo)
 {
@@ -1852,9 +1881,18 @@ void vo_x11_config_vo_window(struct vo *vo)
 
     vo_x11_update_screeninfo(vo);
 
+    struct m_geometry bounds = {0};
+    if (opts->window_content_top_padding && !x11->parent &&
+        (!opts->border || !opts->title_bar) && opts->keepaspect &&
+        vo->params && !vo->params->force_window &&
+        !opts->geometry.wh_valid && !opts->autofit.wh_valid &&
+        !opts->autofit_smaller.wh_valid && !opts->autofit_larger.wh_valid)
+    {
+        bounds = vo_x11_workarea_size(x11);
+    }
     struct vo_win_geometry geo;
     vo_calc_window_geometry(vo, opts, &x11->screenrc, &x11->screenrc, x11->dpi_scale,
-                            !x11->pseudo_mapped, &geo, NULL);
+                            !x11->pseudo_mapped, &geo, bounds.wh_valid ? &bounds : NULL);
     vo_apply_window_geometry(vo, &geo);
 
     struct mp_rect rc = !x11->pseudo_mapped || opts->auto_window_resize || opts->geometry.wh_valid ||

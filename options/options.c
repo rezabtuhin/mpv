@@ -143,6 +143,7 @@ static const m_option_t mp_vo_opt_list[] = {
     {"autofit-smaller", OPT_SIZE_BOX(autofit_smaller), .force_update = true},
     {"auto-window-resize", OPT_BOOL(auto_window_resize)},
     {"window-scale", OPT_DOUBLE(window_scale), M_RANGE(0.001, 100), .force_update = true},
+    {"window-content-top-padding", OPT_INT(window_content_top_padding), M_RANGE(0, 256)},
     {"window-minimized", OPT_BOOL(window_minimized)},
     {"window-maximized", OPT_BOOL(window_maximized)},
     {"focus-on-open", OPT_REMOVED("Replaced by --focus-on")},

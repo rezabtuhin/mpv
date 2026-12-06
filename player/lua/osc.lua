@@ -827,11 +827,16 @@ local function custom_title_bar()
 end
 
 local function title_bar_unit()
-    local dpi = mp.get_property_number("display-hidpi-scale", 1)
+    local dpi = math.max(1, mp.get_property_number("display-hidpi-scale", 1))
     return osc_param.playresy * dpi / math.max(state.osd_dimensions.h, 144 * dpi)
 end
 
-local custom_title_bar_height = 35
+local function title_bar_height(unit)
+    local height = mp.get_property_number("window-content-top-padding", 0)
+    if height == 0 then height = 35 end
+    local _, sy = get_virt_scale_factor()
+    return math.floor(height * unit / sy + 0.5) * sy
+end
 
 local function window_controls_enabled()
     if user_opts.customtitlebar and state.fullscreen and not (state.border and state.title_bar) then
@@ -1538,7 +1543,7 @@ end
 local function window_controls(topbar)
     local custom = custom_title_bar()
     local unit = custom and title_bar_unit() or 1
-    local height = custom and custom_title_bar_height * unit or 30
+    local height = custom and title_bar_height(unit) or 30
     local wc_geo = {
         x = 0,
         y = height + (custom and 0 or user_opts.barmargin),
@@ -2105,7 +2110,7 @@ local function bar_layout(direction, slim)
 
     osc_geo.y = direction * (osc_geo.h - 2 + user_opts.barmargin)
     osc_geo.w = osc_param.playresx + 4
-    local title_height = custom_title_bar() and custom_title_bar_height * title_bar_unit() or 0
+    local title_height = custom_title_bar() and title_bar_height(title_bar_unit()) or 0
     if direction < 0 then
         osc_geo.y = osc_geo.y + osc_param.playresy
     elseif title_height > 0 then
@@ -3528,6 +3533,7 @@ observe_cached("fullscreen", function ()
 end)
 observe_cached("border", request_init_resize)
 observe_cached("title-bar", request_init_resize)
+mp.observe_property("window-content-top-padding", "number", request_init_resize)
 observe_cached("window-maximized", function()
     cancel_window_button()
     request_init_resize()

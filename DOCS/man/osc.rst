@@ -19,8 +19,9 @@ Desktop launches in pseudo-GUI mode use mpv's custom title bar by default.
 It stays visible in windowed mode and shows the mpv icon and the filename.
 It provides buttons to minimize, maximize or restore, and close the window.
 Drag the title area to move the window, double-click it to maximize or restore,
-and drag an edge or corner to resize. The window can change width and height
-independently while the video keeps its aspect ratio. For a command-line launch, use
+and drag an edge or corner to resize. Opening a video fits the area below the
+title bar to its display aspect ratio. You can then resize the window freely
+while the video keeps its proportions. For a command-line launch, use
 ``--profile=custom-title-bar``. Use ``--border=yes`` after the profile to restore
 your system's window decorations. The custom title bar requires Lua support
 and a windowing backend that supports borderless windows.

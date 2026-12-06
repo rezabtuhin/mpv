@@ -15,6 +15,8 @@
  * License along with mpv.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <math.h>
+
 #include "win_state.h"
 #include "vo.h"
 
@@ -35,16 +37,18 @@ static void calc_monitor_aspect(struct mp_vo_opts *opts, int scr_w, int scr_h,
     }
 }
 
-// Fit *w/*h into the size specified by geo.
+// Fit the video size into geo, leaving room for top padding inside the window.
 static void apply_autofit(int *w, int *h, int scr_w, int scr_h,
-                          struct m_geometry *geo, bool allow_up, bool allow_down)
+                          int top_padding, struct m_geometry *geo,
+                          bool allow_up, bool allow_down)
 {
     if (!geo->wh_valid)
         return;
 
     int dummy = 0;
-    int n_w = *w, n_h = *h;
+    int n_w = *w, n_h = *h + top_padding;
     m_geometry_apply(&dummy, &dummy, &n_w, &n_h, scr_w, scr_h, true, geo);
+    n_h = MPMAX(1, n_h - top_padding);
 
     if (!allow_up && *w <= n_w && *h <= n_h)
         return;
@@ -100,6 +104,13 @@ void vo_calc_window_geometry(struct vo *vo, struct mp_vo_opts *opts,
     if (vo->params)
         params = *vo->params;
 
+    int top_padding = 0;
+    if (vo->params && !params.force_window && opts->WinID < 0 && opts->keepaspect &&
+        (!opts->border || !opts->title_bar))
+    {
+        top_padding = lround(opts->window_content_top_padding * MPMAX(dpi_scale, 1));
+    }
+
     if (!opts->hidpi_window_scale)
         dpi_scale = 1;
 
@@ -121,22 +132,47 @@ void vo_calc_window_geometry(struct vo *vo, struct mp_vo_opts *opts,
 
     calc_monitor_aspect(opts, mon_w, mon_h, &out_geo->monitor_par, &d_w, &d_h);
 
-    apply_autofit(&d_w, &d_h, scr_w, scr_h, &opts->autofit, true, true);
-    apply_autofit(&d_w, &d_h, scr_w, scr_h, &opts->autofit_smaller, true, false);
-    apply_autofit(&d_w, &d_h, scr_w, scr_h, &opts->autofit_larger, false, true);
+    apply_autofit(&d_w, &d_h, scr_w, scr_h, top_padding, &opts->autofit, true, true);
+    apply_autofit(&d_w, &d_h, scr_w, scr_h, top_padding, &opts->autofit_smaller, true, false);
+    apply_autofit(&d_w, &d_h, scr_w, scr_h, top_padding, &opts->autofit_larger, false, true);
     if (size_constraint)
-        apply_autofit(&d_w, &d_h, scr_w, scr_h, size_constraint, false, true);
+        apply_autofit(&d_w, &d_h, scr_w, scr_h, top_padding, size_constraint, false, true);
+
+    struct m_geometry geometry = opts->geometry;
+    if (top_padding && geometry.wh_valid) {
+        double video_aspect = (double)d_w / d_h;
+        if (geometry.w > 0 && geometry.h <= 0) {
+            int width = geometry.w_per ? scr_w * (geometry.w / 100.0) : geometry.w;
+            geometry.h = MPMAX(1, lround(width / video_aspect)) + top_padding;
+            geometry.h_per = false;
+        } else if (geometry.h > 0 && geometry.w <= 0) {
+            int height = geometry.h_per ? scr_h * (geometry.h / 100.0) : geometry.h;
+            geometry.w = MPMAX(1, lround((height - top_padding) * video_aspect));
+            geometry.w_per = false;
+        }
+    } else if (top_padding && !(size_constraint && size_constraint->wh_valid) &&
+               !opts->autofit.wh_valid && !opts->autofit_smaller.wh_valid &&
+               !opts->autofit_larger.wh_valid && scr_w > 0 && scr_h > top_padding)
+    {
+        struct m_geometry screen_bounds = {.w = scr_w, .h = scr_h, .wh_valid = true};
+        apply_autofit(&d_w, &d_h, scr_w, scr_h, top_padding, &screen_bounds, false, true);
+    }
+    d_h += top_padding;
 
     out_geo->win.x0 = (int)(scr_w - d_w) / 2;
     out_geo->win.y0 = (int)(scr_h - d_h) / 2;
 
     bool center = (opts->force_window_position || force_pos) && !opts->geometry.xy_valid;
     m_geometry_apply(&out_geo->win.x0, &out_geo->win.y0, &d_w, &d_h,
-                     scr_w, scr_h, center, &opts->geometry);
+                     scr_w, scr_h, center, &geometry);
 
     if (size_constraint) {
         int old_w = d_w, old_h = d_h;
-        apply_autofit(&d_w, &d_h, scr_w, scr_h, size_constraint, false, true);
+        bool explicit_size = opts->geometry.wh_valid && opts->geometry.w > 0 && opts->geometry.h > 0;
+        int fit_padding = !explicit_size && d_h > top_padding ? top_padding : 0;
+        d_h -= fit_padding;
+        apply_autofit(&d_w, &d_h, scr_w, scr_h, fit_padding, size_constraint, false, true);
+        d_h += fit_padding;
         if (!opts->geometry.xy_valid) {
             out_geo->win.x0 += (old_w - d_w) / 2;
             out_geo->win.y0 += (old_h - d_h) / 2;
