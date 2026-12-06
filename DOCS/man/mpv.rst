@@ -1267,6 +1267,10 @@ and resume from there the next time that file is played. This is done with the
 commands ``quit-watch-later`` (bound to Shift+Q by default) and
 ``write-watch-later-config``, and with the ``--save-position-on-quit`` option.
 
+Desktop launches in pseudo-GUI mode enable ``--save-position-on-quit`` by
+default. Close and reopen a video to continue from the saved position. Use
+``--no-save-position-on-quit`` to turn off automatic saving.
+
 The difference between always quitting with a key bound to ``quit-watch-later``
 and using ``--save-position-on-quit`` is that the latter will save the playback
 position even when mpv is closed with a method other than a keybinding, such as
