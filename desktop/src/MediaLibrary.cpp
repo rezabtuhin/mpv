@@ -178,6 +178,8 @@ MediaLibrary::AdaptivePalette MediaLibrary::extractAdaptivePalette(const QImage 
         pal.primary = QColor::fromHslF(0.61f, 0.11f, qBound(0.17f, static_cast<float>(avgL * 0.45), 0.27f));
         pal.secondary = QColor::fromHslF(0.60f, 0.12f, qBound(0.25f, static_cast<float>(avgL * 0.62), 0.38f));
         pal.accent = QColor(QStringLiteral("#E2E8F0"));
+        pal.wave2 = QColor(QStringLiteral("#8AB4F8"));
+        pal.wave3 = QColor(QStringLiteral("#D4B5FF"));
         return pal;
     }
 
@@ -247,7 +249,54 @@ MediaLibrary::AdaptivePalette MediaLibrary::extractAdaptivePalette(const QImage 
     pal.deep = QColor::fromHslF(ph, qBound(0.16f, ps * 0.75f, 0.46f), qBound(0.08f, pl * 0.26f, 0.14f));
     pal.primary = QColor::fromHslF(ph, qBound(0.22f, ps * 0.85f, 0.60f), qBound(0.19f, pl * 0.54f, 0.31f));
     pal.secondary = QColor::fromHslF(sh, ss, sl);
-    pal.accent = QColor::fromHslF(ah, qBound(0.58f, qMax(as, 0.62f), 0.90f), 0.64f);
+    pal.accent = QColor::fromHslF(ah, qBound(0.58f, qMax(as, 0.62f), 0.92f), 0.64f);
+
+    // Pick 2 vibrant companion hues from album art for the multi-layered One UI audio waveform
+    auto wrapHue = [](float h) -> float {
+        while (h < 0.0f) h += 1.0f;
+        while (h >= 1.0f) h -= 1.0f;
+        return h;
+    };
+    auto binDist = [](int a, int b) -> int {
+        return qMin(qAbs(a - b), 18 - qAbs(a - b));
+    };
+
+    int wave2Idx = -1;
+    for (int k = 0; k < 7; ++k) {
+        const int cand = order[k];
+        if (bins[cand].weight < bins[primaryIdx].weight * 0.08) break;
+        if (binDist(cand, accentIdx) >= 2) {
+            wave2Idx = cand;
+            break;
+        }
+    }
+    if (wave2Idx >= 0) {
+        float w2h = ah, w2s = as, w2l = al;
+        binColor(wave2Idx).getHslF(&w2h, &w2s, &w2l);
+        if (w2h < 0.0f) w2h = wrapHue(ah + 0.16f);
+        pal.wave2 = QColor::fromHslF(w2h, qBound(0.70f, qMax(w2s, 0.74f), 0.96f), 0.62f);
+    } else {
+        pal.wave2 = QColor::fromHslF(wrapHue(ah + 0.16f), 0.86f, 0.63f);
+    }
+
+    int wave3Idx = -1;
+    for (int k = 0; k < 8; ++k) {
+        const int cand = order[k];
+        if (bins[cand].weight < bins[primaryIdx].weight * 0.05) break;
+        if (binDist(cand, accentIdx) >= 2 && (wave2Idx < 0 || binDist(cand, wave2Idx) >= 2)) {
+            wave3Idx = cand;
+            break;
+        }
+    }
+    if (wave3Idx >= 0) {
+        float w3h = ah, w3s = as, w3l = al;
+        binColor(wave3Idx).getHslF(&w3h, &w3s, &w3l);
+        if (w3h < 0.0f) w3h = wrapHue(ah - 0.12f);
+        pal.wave3 = QColor::fromHslF(w3h, qBound(0.68f, qMax(w3s, 0.72f), 0.94f), 0.72f);
+    } else {
+        pal.wave3 = QColor::fromHslF(wrapHue(ah - 0.12f), 0.82f, 0.73f);
+    }
+
     return pal;
 }
 
@@ -1114,6 +1163,8 @@ void MediaLibrary::updateAlbumPalette(const QString &path)
         m_paletteSecondary = def.secondary;
         m_paletteDeep = def.deep;
         m_paletteAccent = def.accent;
+        m_paletteWave2 = def.wave2;
+        m_paletteWave3 = def.wave3;
         emit albumPaletteChanged();
         return;
     }
@@ -1126,6 +1177,8 @@ void MediaLibrary::updateAlbumPalette(const QString &path)
         m_paletteSecondary = pal.secondary;
         m_paletteDeep = pal.deep;
         m_paletteAccent = pal.accent;
+        m_paletteWave2 = pal.wave2;
+        m_paletteWave3 = pal.wave3;
         emit albumPaletteChanged();
         return;
     }
@@ -1143,6 +1196,8 @@ void MediaLibrary::updateAlbumPalette(const QString &path)
             m_paletteSecondary = pal.secondary;
             m_paletteDeep = pal.deep;
             m_paletteAccent = pal.accent;
+            m_paletteWave2 = pal.wave2;
+            m_paletteWave3 = pal.wave3;
             emit albumPaletteChanged();
         }, Qt::QueuedConnection);
     });

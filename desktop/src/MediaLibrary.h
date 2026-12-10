@@ -34,6 +34,8 @@ class MediaLibrary : public QObject {
     Q_PROPERTY(QColor paletteSecondary READ paletteSecondary NOTIFY albumPaletteChanged)
     Q_PROPERTY(QColor paletteDeep READ paletteDeep NOTIFY albumPaletteChanged)
     Q_PROPERTY(QColor paletteAccent READ paletteAccent NOTIFY albumPaletteChanged)
+    Q_PROPERTY(QColor paletteWave2 READ paletteWave2 NOTIFY albumPaletteChanged)
+    Q_PROPERTY(QColor paletteWave3 READ paletteWave3 NOTIFY albumPaletteChanged)
 
 public:
     explicit MediaLibrary(QObject *parent = nullptr);
@@ -64,6 +66,8 @@ public:
     QColor paletteSecondary() const { return m_paletteSecondary; }
     QColor paletteDeep() const { return m_paletteDeep; }
     QColor paletteAccent() const { return m_paletteAccent; }
+    QColor paletteWave2() const { return m_paletteWave2; }
+    QColor paletteWave3() const { return m_paletteWave3; }
 
     Q_INVOKABLE void addFolder(const QString &path, const QString &kind);
     Q_INVOKABLE void removeFolder(const QString &path);
@@ -153,6 +157,8 @@ private:
         QColor secondary{QStringLiteral("#3B2C42")};
         QColor deep{QStringLiteral("#101116")};
         QColor accent{QStringLiteral("#E5383B")};
+        QColor wave2{QStringLiteral("#6C7CFF")};
+        QColor wave3{QStringLiteral("#F08CFF")};
     };
     static AdaptivePalette extractAdaptivePalette(const QImage &src);
 
@@ -165,6 +171,8 @@ private:
     QColor m_paletteSecondary{QStringLiteral("#3B2C42")};
     QColor m_paletteDeep{QStringLiteral("#101116")};
     QColor m_paletteAccent{QStringLiteral("#E5383B")};
+    QColor m_paletteWave2{QStringLiteral("#6C7CFF")};
+    QColor m_paletteWave3{QStringLiteral("#F08CFF")};
     std::atomic<uint64_t> m_paletteSeq{0};
     QString m_lastPalettePath;
 };

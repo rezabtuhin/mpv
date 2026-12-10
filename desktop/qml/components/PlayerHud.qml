@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import QtQuick.Window
+import MpvDesktop
 
 Item {
     id: root
@@ -12,7 +14,11 @@ Item {
 
     readonly property bool isAudioMode: mpv.hasMedia && !mpv.hasVideo
     property color seekAccent: isAudioMode ? mediaLib.paletteAccent : Theme.accent
+    property color waveColor2: mediaLib.paletteWave2
+    property color waveColor3: mediaLib.paletteWave3
     Behavior on seekAccent { ColorAnimation { duration: 650; easing.type: Easing.InOutCubic } }
+    Behavior on waveColor2 { ColorAnimation { duration: 700; easing.type: Easing.InOutCubic } }
+    Behavior on waveColor3 { ColorAnimation { duration: 700; easing.type: Easing.InOutCubic } }
 
     signal backToLibrary()
     signal toggleFullscreen()
@@ -371,14 +377,20 @@ Item {
             anchors.bottomMargin: 20
             spacing: 12
 
-            // Interactive Scrubber + Hover Thumbnail Preview Popup
+            // Interactive Scrubber (Video: red bullseye ring + floating timestamp; Audio: adaptive bullseye + One UI animated waveform)
             Item {
                 id: scrubberContainer
                 Layout.fillWidth: true
-                Layout.preferredHeight: 24
+                Layout.preferredHeight: root.isAudioMode ? 48 : 30
 
                 property real hoverFraction: 0.0
                 property int previewSec: -1
+                readonly property bool interactive: scrubArea.containsMouse || scrubArea.pressed
+                readonly property real trackCenterY: height - 15
+                readonly property real progressFrac: mpv.duration > 0
+                    ? Math.min(1.0, Math.max(0.0, mpv.position / mpv.duration))
+                    : 0.0
+                readonly property real thumbCenterX: progressFrac * width
 
                 Timer {
                     id: previewDebounce
@@ -393,6 +405,7 @@ Item {
                 // Hover preview card above scrubber
                 Rectangle {
                     id: previewPopup
+                    z: 10
                     readonly property bool shouldShow: scrubArea.containsMouse && mpv.duration > 0
                     visible: opacity > 0.01
                     opacity: shouldShow ? 1.0 : 0.0
@@ -405,7 +418,7 @@ Item {
                     color: "#EB121317"
                     border.width: 1
                     border.color: Theme.hairlineStrong
-                    y: -height - 12
+                    y: scrubberContainer.trackCenterY - height - (root.isAudioMode ? 38 : 22)
                     x: Math.max(0, Math.min(scrubberContainer.width - width,
                         scrubberContainer.hoverFraction * scrubberContainer.width - width / 2))
 
@@ -444,16 +457,17 @@ Item {
                     }
                 }
 
-                // Track background
+                // Track rail (unplayed + hover ghost + played fill + chapters)
                 Rectangle {
                     id: trackBg
-                    anchors.verticalCenter: parent.verticalCenter
+                    z: 1
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    height: (scrubArea.containsMouse || scrubArea.pressed) ? 7 : 4
+                    y: scrubberContainer.trackCenterY - height / 2
+                    height: scrubberContainer.interactive ? 4.5 : 3.5
                     radius: height / 2
-                    color: "#44FFFFFF"
-                    Behavior on height { NumberAnimation { duration: 110 } }
+                    color: root.isAudioMode ? "#52FFFFFF" : "#80B6BCC6"
+                    Behavior on height { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
 
                     // Hover ghost fill
                     Rectangle {
@@ -466,21 +480,34 @@ Item {
                         width: parent.width * scrubberContainer.hoverFraction
                     }
 
-                    // Active playback fill (Theater Vermilion in Video mode; adaptive Album Art color in Audio mode)
+                    // Active playback fill (Video: solid red; Audio: adaptive luminous gradient)
                     Rectangle {
+                        visible: !root.isAudioMode
                         anchors.left: parent.left
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
                         radius: parent.radius
                         color: root.seekAccent
-                        width: mpv.duration > 0
-                            ? parent.width * Math.min(1.0, Math.max(0.0, mpv.position / mpv.duration))
-                            : 0
+                        width: parent.width * scrubberContainer.progressFrac
+                    }
+                    Rectangle {
+                        visible: root.isAudioMode
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        radius: parent.radius
+                        width: parent.width * scrubberContainer.progressFrac
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0.0; color: Qt.rgba(root.seekAccent.r, root.seekAccent.g, root.seekAccent.b, 0.55) }
+                            GradientStop { position: 0.45; color: root.seekAccent }
+                            GradientStop { position: 1.0; color: Qt.lighter(root.seekAccent, 1.32) }
+                        }
                     }
 
-                    // Chapter tick marks
+                    // Chapter tick marks (Video mode)
                     Repeater {
-                        model: mpv.chapters
+                        model: root.isAudioMode ? [] : mpv.chapters
                         delegate: Rectangle {
                             visible: mpv.duration > 0 && modelData.time > 0
                             x: (modelData.time / mpv.duration) * trackBg.width - 1
@@ -492,24 +519,116 @@ Item {
                     }
                 }
 
-                // Scrubber thumb
+                // One UI-style GPU-accelerated animated layered waveform visualization (Audio mode only)
+                AudioWaveformItem {
+                    id: audioWaveform
+                    z: 2
+                    anchors.fill: parent
+                    visible: root.isAudioMode && mpv.duration > 0
+                    mediaPath: root.isAudioMode ? mpv.currentPath : ""
+                    position: mpv.position
+                    duration: mpv.duration
+                    progress: scrubberContainer.progressFrac
+                    playing: root.isAudioMode && root.visible && !mpv.paused && mpv.hasMedia
+                    color1: root.seekAccent
+                    color2: root.waveColor2
+                    color3: root.waveColor3
+                    baselineY: scrubberContainer.trackCenterY
+                    maxWaveHeight: 33
+                }
+
+                // Subtle adaptive radial glow halo behind Audio thumb ring
+                Shape {
+                    id: audioThumbGlow
+                    z: 3
+                    visible: root.isAudioMode && mpv.duration > 0
+                    readonly property real glowSize: (scrubberContainer.interactive ? 46 : 38) + audioWaveform.liveEnergy * 8
+                    width: glowSize
+                    height: glowSize
+                    x: Math.max(-width / 2 + 12, Math.min(scrubberContainer.width - width / 2 - 12,
+                        scrubberContainer.thumbCenterX - width / 2))
+                    y: scrubberContainer.trackCenterY - height / 2
+                    opacity: mpv.paused ? 0.35 : (0.50 + audioWaveform.liveEnergy * 0.22)
+                    Behavior on opacity { NumberAnimation { duration: 180 } }
+
+                    ShapePath {
+                        strokeWidth: 0
+                        strokeColor: "transparent"
+                        fillGradient: RadialGradient {
+                            centerX: audioThumbGlow.width / 2
+                            centerY: audioThumbGlow.height / 2
+                            centerRadius: audioThumbGlow.width / 2
+                            focalX: audioThumbGlow.width / 2
+                            focalY: audioThumbGlow.height / 2
+                            GradientStop { position: 0.0; color: Qt.rgba(root.seekAccent.r, root.seekAccent.g, root.seekAccent.b, 0.42) }
+                            GradientStop { position: 0.45; color: Qt.rgba(root.seekAccent.r, root.seekAccent.g, root.seekAccent.b, 0.15) }
+                            GradientStop { position: 1.0; color: "transparent" }
+                        }
+                        PathAngleArc {
+                            centerX: audioThumbGlow.width / 2
+                            centerY: audioThumbGlow.height / 2
+                            radiusX: audioThumbGlow.width / 2
+                            radiusY: audioThumbGlow.height / 2
+                            startAngle: 0
+                            sweepAngle: 360
+                        }
+                    }
+                }
+
+                // Bullseye Scrubber Thumb (outer hollow ring + solid center dot; red in Video, adaptive in Audio)
                 Rectangle {
+                    id: thumbRing
+                    z: 4
                     visible: mpv.duration > 0
-                    width: (scrubArea.containsMouse || scrubArea.pressed) ? 16 : 12
+                    width: scrubberContainer.interactive ? 26 : 22
                     height: width
                     radius: width / 2
-                    color: "#FFFFFF"
-                    border.width: 2
+                    color: "transparent"
+                    border.width: scrubberContainer.interactive ? 2.6 : 2.3
                     border.color: root.seekAccent
-                    anchors.verticalCenter: parent.verticalCenter
-                    x: Math.max(0, Math.min(parent.width - width,
-                        (mpv.duration > 0 ? (mpv.position / mpv.duration) : 0) * parent.width - width / 2))
-                    Behavior on width { NumberAnimation { duration: 100 } }
+                    y: scrubberContainer.trackCenterY - height / 2
+                    x: Math.max(0, Math.min(scrubberContainer.width - width,
+                        scrubberContainer.thumbCenterX - width / 2))
+                    Behavior on width { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                    Behavior on border.width { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+
+                    // Center dot inside the hollow ring
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: scrubberContainer.interactive ? 8.5 : 7
+                        height: width
+                        radius: width / 2
+                        color: root.seekAccent
+                        Behavior on width { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                    }
+                }
+
+                // Floating timestamp centered directly above the Video thumb ring (matches reference Picture 1)
+                Text {
+                    id: videoThumbTime
+                    z: 5
+                    visible: !root.isAudioMode && mpv.duration > 0 && opacity > 0.01
+                    opacity: !previewPopup.shouldShow ? 1.0 : 0.0
+                    Behavior on opacity { NumberAnimation { duration: 120 } }
+                    text: mpv.formatTime(mpv.position)
+                    color: "#F5FFFFFF"
+                    font.family: Theme.fontBody
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                    style: Text.Raised
+                    styleColor: "#99000000"
+                    y: thumbRing.y - height - 4
+                    x: Math.max(0, Math.min(scrubberContainer.width - width,
+                        scrubberContainer.thumbCenterX - width / 2))
                 }
 
                 MouseArea {
                     id: scrubArea
-                    anchors.fill: parent
+                    z: 6
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    y: Math.max(0, scrubberContainer.trackCenterY - 22)
+                    height: Math.min(scrubberContainer.height, 44)
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
 

@@ -79,6 +79,8 @@ qt_add_executable(mpv-desktop
     src/MpvController.cpp
     src/MpvVideoItem.h
     src/MpvVideoItem.cpp
+    src/AudioWaveformItem.h
+    src/AudioWaveformItem.cpp
     src/MediaLibrary.h
     src/MediaLibrary.cpp
     src/ThumbnailProvider.h
