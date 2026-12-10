@@ -68,20 +68,38 @@ SmoothScrollView {
                         border.width: 1
                         border.color: netInput.activeFocus ? Theme.accent : Theme.hairlineStrong
 
+                        HoverHandler { cursorShape: Qt.IBeamCursor }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.IBeamCursor
+                            onPressed: {
+                                netInput.forceActiveFocus()
+                                netInput.cursorPosition = netInput.text.length
+                            }
+                        }
+
                         TextInput {
                             id: netInput
                             anchors.fill: parent
                             anchors.leftMargin: 12
                             anchors.rightMargin: 12
+                            leftPadding: 1
+                            rightPadding: 1
+                            selectByMouse: true
                             verticalAlignment: TextInput.AlignVCenter
                             color: Theme.ink
                             selectionColor: Theme.accent
+                            selectedTextColor: Theme.onAccent
                             font.family: Theme.fontBody
                             font.pixelSize: 14
                             clip: true
 
+                            HoverHandler { cursorShape: Qt.IBeamCursor }
+
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
+                                x: 1
                                 text: "https://youtube.com/watch?v=... or https://example.com/stream.m3u8"
                                 color: Theme.subtle
                                 font: netInput.font

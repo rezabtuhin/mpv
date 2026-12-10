@@ -83,16 +83,37 @@ SmoothScrollView {
                 border.width: 1
                 border.color: newPlInput.activeFocus ? Theme.accent : Theme.hairline
 
+                HoverHandler { cursorShape: Qt.IBeamCursor }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.IBeamCursor
+                    onPressed: {
+                        newPlInput.forceActiveFocus()
+                        newPlInput.cursorPosition = newPlInput.text.length
+                    }
+                }
+
                 TextInput {
                     id: newPlInput
                     anchors.fill: parent
                     anchors.leftMargin: 12; anchors.rightMargin: 12
+                    leftPadding: 1
+                    rightPadding: 1
+                    selectByMouse: true
+                    clip: true
                     verticalAlignment: TextInput.AlignVCenter
                     color: Theme.ink
+                    selectionColor: Theme.accent
+                    selectedTextColor: Theme.onAccent
                     font.family: Theme.fontBody
                     font.pixelSize: 13
+
+                    HoverHandler { cursorShape: Qt.IBeamCursor }
+
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
+                        x: 1
                         text: "New playlist name"
                         color: Theme.subtle
                         font: newPlInput.font

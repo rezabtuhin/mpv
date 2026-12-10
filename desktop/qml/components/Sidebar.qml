@@ -46,7 +46,18 @@ Rectangle {
             radius: Theme.radiusControl
             color: Theme.panel
             border.width: 1
-            border.color: searchField.activeFocus ? Theme.hairlineStrong : Theme.hairline
+            border.color: searchField.activeFocus ? Theme.accent : Theme.hairline
+
+            HoverHandler { cursorShape: Qt.IBeamCursor }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.IBeamCursor
+                onPressed: {
+                    searchField.forceActiveFocus()
+                    searchField.cursorPosition = searchField.text.length
+                }
+            }
 
             RowLayout {
                 anchors.fill: parent
@@ -64,9 +75,13 @@ Rectangle {
                 TextInput {
                     id: searchField
                     Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    leftPadding: 1
+                    rightPadding: 1
+                    selectByMouse: true
                     color: Theme.ink
                     selectionColor: Theme.accent
-                    selectedTextColor: "#FFFFFF"
+                    selectedTextColor: Theme.onAccent
                     font.family: Theme.fontBody
                     font.pixelSize: 13
                     verticalAlignment: TextInput.AlignVCenter
@@ -74,8 +89,11 @@ Rectangle {
                     text: root.searchText
                     onTextEdited: root.searchEdited(text)
 
+                    HoverHandler { cursorShape: Qt.IBeamCursor }
+
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
+                        x: 1
                         text: "Search library"
                         color: Theme.subtle
                         font: searchField.font

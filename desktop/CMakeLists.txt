@@ -107,6 +107,7 @@ qt_add_qml_module(mpv-desktop
         qml/components/PlayerHud.qml
         qml/components/TrackDrawer.qml
         qml/components/OpenUrlDialog.qml
+        qml/components/SegmentedTabs.qml
         qml/components/SmoothScrollView.qml
         qml/views/HomeView.qml
         qml/views/VideosView.qml

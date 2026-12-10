@@ -11,12 +11,14 @@ SmoothScrollView {
 
     signal addFolderRequested(string kind)
 
+    readonly property bool twoColumns: mainCol.width >= 920
+
     ColumnLayout {
         id: mainCol
-        width: Math.min(820, root.width - Theme.pagePadding * 2)
+        width: Math.max(320, root.width - Theme.pagePadding * 2)
         x: Theme.pagePadding
         y: 22
-        spacing: 24
+        spacing: 22
 
         RowLayout {
             Layout.fillWidth: true
@@ -35,6 +37,21 @@ SmoothScrollView {
                 font.pixelSize: 13
             }
         }
+
+        // Responsive Grid: 2 balanced columns on wide screens (>= 920px), 1 full-width column on narrow screens
+        GridLayout {
+            id: cardsGrid
+            Layout.fillWidth: true
+            columns: root.twoColumns ? 2 : 1
+            columnSpacing: 22
+            rowSpacing: 22
+
+            // LEFT COLUMN: Appearance, Playback, Library Folders
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 22
 
         // 0. Appearance (Device theme default, Dark mode, Light mode)
         SettingsCard {
@@ -383,6 +400,17 @@ SmoothScrollView {
                         border.width: 1
                         border.color: hexInput.activeFocus ? Theme.accent : Theme.hairlineStrong
 
+                        HoverHandler { cursorShape: Qt.IBeamCursor }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.IBeamCursor
+                            onPressed: {
+                                hexInput.forceActiveFocus()
+                                hexInput.cursorPosition = hexInput.text.length
+                            }
+                        }
+
                         RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 10
@@ -400,6 +428,10 @@ SmoothScrollView {
                             TextInput {
                                 id: hexInput
                                 Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                leftPadding: 1
+                                rightPadding: 1
+                                selectByMouse: true
                                 color: Theme.ink
                                 selectionColor: Theme.accent
                                 selectedTextColor: Theme.onAccent
@@ -409,6 +441,8 @@ SmoothScrollView {
                                 verticalAlignment: TextInput.AlignVCenter
                                 clip: true
                                 text: Theme.accent.toString().replace("#", "").toUpperCase()
+
+                                HoverHandler { cursorShape: Qt.IBeamCursor }
                                 Connections {
                                     target: appSettings
                                     function onThemeChanged() {
@@ -465,7 +499,75 @@ SmoothScrollView {
             }
         }
 
-        // 2. Picture & GPU Engine (exposing real libmpv power cleanly!)
+        // 2. Library Folders (placed in Left Column for balanced 2-column visual weight)
+        SettingsCard {
+            heading: "Library folders"
+
+            Flow {
+                Layout.fillWidth: true
+                spacing: 8
+
+                SmallBtn { label: "Add video folder"; onClicked: root.addFolderRequested("video") }
+                SmallBtn { label: "Add music folder"; onClicked: root.addFolderRequested("music") }
+                SmallBtn { label: mediaLib.scanning ? "Scanning..." : "Rescan now"; onClicked: mediaLib.rescan() }
+                SmallBtn { label: "Clear watch history"; onClicked: mediaLib.clearHistory() }
+            }
+
+            Repeater {
+                model: mediaLib.libraryFolders
+                delegate: Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 42
+                    radius: Theme.radiusControl
+                    color: Theme.canvas
+                    border.width: 1; border.color: Theme.hairline
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12; anchors.rightMargin: 10
+                        spacing: 10
+
+                        IconGlyph {
+                            name: modelData.kind === "music" ? "music" : "videos"
+                            width: 15; height: 15; color: Theme.muted
+                        }
+                        Text {
+                            text: modelData.path
+                            color: Theme.inkSoft
+                            font.family: Theme.fontBody
+                            font.pixelSize: 13
+                            elide: Text.ElideMiddle
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: modelData.kind === "music" ? "Music" : "Videos"
+                            color: Theme.muted
+                            font.family: Theme.fontBody
+                            font.pixelSize: 12
+                        }
+                        Rectangle {
+                            Layout.preferredWidth: 26; Layout.preferredHeight: 26; radius: Theme.radiusControl
+                            color: rfArea.containsMouse ? Theme.panelActive : "transparent"
+                            IconGlyph { anchors.centerIn: parent; name: "close"; width: 11; height: 11; color: Theme.muted }
+                            MouseArea {
+                                id: rfArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: mediaLib.removeFolder(modelData.path)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+            } // end Left Column
+
+            // RIGHT COLUMN: Video & GPU Engine, Audio & Subtitles, About & Defaults
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 22
+
+        // 3. Picture & GPU Engine (exposing real libmpv power cleanly!)
         SettingsCard {
             heading: "Video & GPU engine"
 
@@ -517,7 +619,7 @@ SmoothScrollView {
             }
         }
 
-        // 3. Audio & Subtitles
+        // 4. Audio & Subtitles
         SettingsCard {
             heading: "Audio & Subtitles"
 
@@ -560,66 +662,49 @@ SmoothScrollView {
             }
         }
 
-        // 4. Library Folders
+        // 5. About & Reset
         SettingsCard {
-            heading: "Library folders"
+            heading: "About"
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 8
+                spacing: 12
 
-                SmallBtn { label: "Add video folder"; onClicked: root.addFolderRequested("video") }
-                SmallBtn { label: "Add music folder"; onClicked: root.addFolderRequested("music") }
-                SmallBtn { label: mediaLib.scanning ? "Scanning..." : "Rescan now"; onClicked: mediaLib.rescan() }
-                Item { Layout.fillWidth: true }
-                SmallBtn { label: "Clear watch history"; onClicked: mediaLib.clearHistory() }
-            }
+                Image {
+                    Layout.preferredWidth: 38
+                    Layout.preferredHeight: 38
+                    source: "qrc:/qt/qml/MpvDesktop/assets/app-icon-tight.png"
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                    mipmap: true
+                }
 
-            Repeater {
-                model: mediaLib.libraryFolders
-                delegate: Rectangle {
+                Column {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 42
-                    radius: Theme.radiusControl
-                    color: Theme.canvas
-                    border.width: 1; border.color: Theme.hairline
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 12; anchors.rightMargin: 10
-                        spacing: 10
-
-                        IconGlyph {
-                            name: modelData.kind === "music" ? "music" : "videos"
-                            width: 15; height: 15; color: Theme.muted
-                        }
-                        Text {
-                            text: modelData.path
-                            color: Theme.inkSoft
-                            font.family: Theme.fontBody
-                            font.pixelSize: 13
-                            elide: Text.ElideMiddle
-                            Layout.fillWidth: true
-                        }
-                        Text {
-                            text: modelData.kind === "music" ? "Music" : "Videos"
-                            color: Theme.muted
-                            font.family: Theme.fontBody
-                            font.pixelSize: 12
-                        }
-                        Rectangle {
-                            Layout.preferredWidth: 26; Layout.preferredHeight: 26; radius: Theme.radiusControl
-                            color: rfArea.containsMouse ? Theme.panelActive : "transparent"
-                            IconGlyph { anchors.centerIn: parent; name: "close"; width: 11; height: 11; color: Theme.muted }
-                            MouseArea {
-                                id: rfArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onClicked: mediaLib.removeFolder(modelData.path)
-                            }
-                        }
+                    spacing: 2
+                    Text {
+                        text: "Rez Player"
+                        color: Theme.ink
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
                     }
+                    Text {
+                        text: "Powered by libmpv (" + mpv.mpvVersion + ")"
+                        color: Theme.muted
+                        font.family: Theme.fontBody
+                        font.pixelSize: 12
+                    }
+                }
+
+                SmallBtn {
+                    label: "Reset defaults"
+                    onClicked: appSettings.resetDefaults()
                 }
             }
         }
+            } // end Right Column
+        } // end cardsGrid
     }
 
     component SettingsCard: Rectangle {
@@ -751,8 +836,10 @@ SmoothScrollView {
     component SmallBtn: Rectangle {
         property string label: ""
         signal clicked()
-        Layout.preferredWidth: sbLbl.implicitWidth + 20
-        Layout.preferredHeight: 32
+        implicitWidth: sbLbl.implicitWidth + 20
+        implicitHeight: 32
+        Layout.preferredWidth: implicitWidth
+        Layout.preferredHeight: implicitHeight
         radius: Theme.radiusControl
         color: sbArea.containsMouse ? Theme.panelHover : Theme.canvas
         border.width: 1; border.color: Theme.hairlineStrong

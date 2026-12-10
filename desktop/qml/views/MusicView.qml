@@ -9,6 +9,7 @@ SmoothScrollView {
     contentHeight: mainCol.implicitHeight + 48
 
     property string subTab: "songs" // "songs" | "albums" | "artists"
+    property int slideDir: 1
     property string selectedGroupTitle: ""
     property var selectedGroupTracks: []
 
@@ -17,19 +18,67 @@ SmoothScrollView {
     signal shuffleAllMusic()
     signal addFolderRequested()
 
+    function tabOrder(tabId) {
+        if (tabId === "albums") return 1
+        if (tabId === "artists") return 2
+        return 0
+    }
+
+    function switchTab(nextTab) {
+        if (nextTab === subTab && selectedGroupTitle.length === 0) return
+        slideDir = tabOrder(nextTab) >= tabOrder(subTab) ? 1 : -1
+        subTab = nextTab
+        selectedGroupTitle = ""
+        selectedGroupTracks = []
+        root.contentY = 0
+        musicTabAnim.restart()
+    }
+
     function openAlbum(albumName) {
+        slideDir = 1
         selectedGroupTitle = albumName
         selectedGroupTracks = mediaLib.getTracksForAlbum(albumName)
+        root.contentY = 0
+        musicTabAnim.restart()
     }
 
     function openArtist(artistName) {
+        slideDir = 1
         selectedGroupTitle = artistName
         selectedGroupTracks = mediaLib.getTracksForArtist(artistName)
+        root.contentY = 0
+        musicTabAnim.restart()
     }
 
     function clearGroup() {
+        var wasOpen = selectedGroupTitle.length > 0
         selectedGroupTitle = ""
         selectedGroupTracks = []
+        if (wasOpen) {
+            slideDir = -1
+            root.contentY = 0
+            musicTabAnim.restart()
+        }
+    }
+
+    ParallelAnimation {
+        id: musicTabAnim
+        NumberAnimation {
+            target: musicTabBody
+            property: "opacity"
+            from: 0.0
+            to: 1.0
+            duration: 210
+            easing.type: Easing.OutCubic
+        }
+        NumberAnimation {
+            target: musicTabShift
+            property: "x"
+            from: root.slideDir * 20
+            to: 0
+            duration: 220
+            easing.type: Easing.OutCubic
+        }
     }
 
     ColumnLayout {
@@ -39,10 +88,10 @@ SmoothScrollView {
         y: 22
         spacing: 20
 
-        // Header Row
+        // Row 1: Page Title + Actions
         RowLayout {
             Layout.fillWidth: true
-            spacing: 22
+            spacing: 12
 
             Text {
                 text: "Music"
@@ -52,48 +101,36 @@ SmoothScrollView {
                 font.weight: Font.Bold
             }
 
-            Row {
-                spacing: 18
-                Layout.alignment: Qt.AlignVCenter
+            Item { Layout.fillWidth: true }
 
-                Repeater {
-                    model: [
-                        { id: "songs", label: "Songs" },
-                        { id: "albums", label: "Albums" },
-                        { id: "artists", label: "Artists" }
-                    ]
-                    delegate: Item {
-                        width: mtLbl.implicitWidth
-                        height: 32
-                        Text {
-                            id: mtLbl
-                            anchors.top: parent.top
-                            anchors.topMargin: 4
-                            text: modelData.label
-                            color: root.subTab === modelData.id ? Theme.ink : Theme.muted
-                            font.family: Theme.fontBody
-                            font.pixelSize: 15
-                            font.weight: root.subTab === modelData.id ? Font.DemiBold : Font.Normal
-                        }
-                        Rectangle {
-                            visible: root.subTab === modelData.id
-                            anchors.bottom: parent.bottom
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: Math.min(28, mtLbl.implicitWidth)
-                            height: 2.5
-                            radius: 2
-                            color: Theme.accent
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: { root.subTab = modelData.id; root.clearGroup() }
-                        }
+            Rectangle {
+                visible: mediaLib.musicTracks.length > 0
+                Layout.preferredWidth: shRow.implicitWidth + 26
+                Layout.preferredHeight: 36
+                radius: Theme.radiusControl
+                color: shArea.containsMouse ? Theme.accentHover : Theme.accent
+
+                RowLayout {
+                    id: shRow
+                    anchors.centerIn: parent
+                    spacing: 8
+                    IconGlyph { name: "shuffle"; width: 15; height: 15; color: Theme.onAccent }
+                    Text {
+                        text: "Shuffle and play"
+                        color: Theme.onAccent
+                        font.family: Theme.fontBody
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
                     }
                 }
+                MouseArea {
+                    id: shArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.shuffleAllMusic()
+                }
             }
-
-            Item { Layout.fillWidth: true }
 
             Rectangle {
                 Layout.preferredWidth: addMRow.implicitWidth + 24
@@ -126,44 +163,26 @@ SmoothScrollView {
             }
         }
 
-        // Toolbar: Shuffle & Play + Sort
+        // Row 2: Segmented Tabs (Songs / Albums / Artists) + Sort Selector
         RowLayout {
-            visible: mediaLib.musicTracks.length > 0
             Layout.fillWidth: true
+            Layout.topMargin: -4
             spacing: 12
 
-            Rectangle {
-                Layout.preferredWidth: shRow.implicitWidth + 26
-                Layout.preferredHeight: 36
-                radius: Theme.radiusControl
-                color: shArea.containsMouse ? Theme.accentHover : Theme.accent
-
-                RowLayout {
-                    id: shRow
-                    anchors.centerIn: parent
-                    spacing: 8
-                    IconGlyph { name: "shuffle"; width: 15; height: 15; color: Theme.onAccent }
-                    Text {
-                        text: "Shuffle and play"
-                        color: Theme.onAccent
-                        font.family: Theme.fontBody
-                        font.pixelSize: 13
-                        font.weight: Font.DemiBold
-                    }
-                }
-                MouseArea {
-                    id: shArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.shuffleAllMusic()
-                }
+            SegmentedTabs {
+                currentId: root.subTab
+                tabs: [
+                    { id: "songs", label: "Songs" },
+                    { id: "albums", label: "Albums" },
+                    { id: "artists", label: "Artists" }
+                ]
+                onSelected: (tabId) => root.switchTab(tabId)
             }
 
             Item { Layout.fillWidth: true }
 
             Row {
-                visible: root.subTab === "songs"
+                visible: mediaLib.musicTracks.length > 0 && root.subTab === "songs"
                 spacing: 6
                 Repeater {
                     model: [
@@ -196,6 +215,13 @@ SmoothScrollView {
                 }
             }
         }
+
+        // Animated Tab Content Container
+        ColumnLayout {
+            id: musicTabBody
+            Layout.fillWidth: true
+            spacing: 20
+            transform: Translate { id: musicTabShift; x: 0 }
 
         // Drill-down back bar (Album or Artist detail)
         RowLayout {
@@ -447,6 +473,7 @@ SmoothScrollView {
                     }
                 }
             }
+        }
         }
     }
 }

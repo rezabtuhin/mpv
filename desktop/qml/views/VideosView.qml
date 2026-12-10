@@ -9,6 +9,7 @@ SmoothScrollView {
     contentHeight: mainCol.implicitHeight + 48
 
     property string subTab: "folders" // "folders" | "all"
+    property int slideDir: 1
     property string openedFolderPath: ""
     property string openedFolderName: ""
     property var folderVideos: []
@@ -17,16 +18,56 @@ SmoothScrollView {
     signal enqueueMedia(string path)
     signal addFolderRequested()
 
-    function openFolder(dirPath, name) {
-        openedFolderPath = dirPath
-        openedFolderName = name
-        folderVideos = mediaLib.getVideosInFolder(dirPath)
-    }
-
-    function closeFolder() {
+    function switchTab(nextTab) {
+        if (nextTab === subTab && openedFolderPath.length === 0) return
+        slideDir = (nextTab === "all") ? 1 : -1
+        subTab = nextTab
         openedFolderPath = ""
         openedFolderName = ""
         folderVideos = []
+        root.contentY = 0
+        videoTabAnim.restart()
+    }
+
+    function openFolder(dirPath, name) {
+        slideDir = 1
+        openedFolderPath = dirPath
+        openedFolderName = name
+        folderVideos = mediaLib.getVideosInFolder(dirPath)
+        root.contentY = 0
+        videoTabAnim.restart()
+    }
+
+    function closeFolder() {
+        var wasOpen = openedFolderPath.length > 0
+        openedFolderPath = ""
+        openedFolderName = ""
+        folderVideos = []
+        if (wasOpen) {
+            slideDir = -1
+            root.contentY = 0
+            videoTabAnim.restart()
+        }
+    }
+
+    ParallelAnimation {
+        id: videoTabAnim
+        NumberAnimation {
+            target: videoTabBody
+            property: "opacity"
+            from: 0.0
+            to: 1.0
+            duration: 210
+            easing.type: Easing.OutCubic
+        }
+        NumberAnimation {
+            target: videoTabShift
+            property: "x"
+            from: root.slideDir * 20
+            to: 0
+            duration: 220
+            easing.type: Easing.OutCubic
+        }
     }
 
     Connections {
@@ -45,10 +86,10 @@ SmoothScrollView {
         y: 22
         spacing: 22
 
-        // Header + Inline Tabs + Add Folder
+        // Row 1: Page Title + Add Folder
         RowLayout {
             Layout.fillWidth: true
-            spacing: 22
+            spacing: 16
 
             Text {
                 text: "Videos"
@@ -58,21 +99,54 @@ SmoothScrollView {
                 font.weight: Font.Bold
             }
 
-            // Tabs
-            Row {
-                spacing: 18
-                Layout.alignment: Qt.AlignVCenter
+            Item { Layout.fillWidth: true }
 
-                TabButtonLink {
-                    label: "Video folders"
-                    selected: root.subTab === "folders"
-                    onClicked: { root.subTab = "folders"; root.closeFolder() }
+            // Add folder button
+            Rectangle {
+                Layout.preferredWidth: afRow.implicitWidth + 24
+                Layout.preferredHeight: 36
+                radius: Theme.radiusControl
+                color: afArea.containsMouse ? Theme.panelHover : Theme.panel
+                border.width: 1
+                border.color: Theme.hairline
+
+                RowLayout {
+                    id: afRow
+                    anchors.centerIn: parent
+                    spacing: 8
+                    IconGlyph { name: "folder-plus"; width: 15; height: 15; color: Theme.inkSoft }
+                    Text {
+                        text: "Add folder"
+                        color: Theme.ink
+                        font.family: Theme.fontBody
+                        font.pixelSize: 13
+                        font.weight: Font.Medium
+                    }
                 }
-                TabButtonLink {
-                    label: "All videos"
-                    selected: root.subTab === "all"
-                    onClicked: { root.subTab = "all"; root.closeFolder() }
+
+                MouseArea {
+                    id: afArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.addFolderRequested()
                 }
+            }
+        }
+
+        // Row 2: Segmented Tabs (Folders / All) + Sort Selector
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.topMargin: -6
+            spacing: 16
+
+            SegmentedTabs {
+                currentId: root.subTab
+                tabs: [
+                    { id: "folders", label: "Folders" },
+                    { id: "all", label: "All" }
+                ]
+                onSelected: (tabId) => root.switchTab(tabId)
             }
 
             Item { Layout.fillWidth: true }
@@ -110,39 +184,14 @@ SmoothScrollView {
                     }
                 }
             }
-
-            // Add folder button
-            Rectangle {
-                Layout.preferredWidth: afRow.implicitWidth + 24
-                Layout.preferredHeight: 36
-                radius: Theme.radiusControl
-                color: afArea.containsMouse ? Theme.panelHover : Theme.panel
-                border.width: 1
-                border.color: Theme.hairline
-
-                RowLayout {
-                    id: afRow
-                    anchors.centerIn: parent
-                    spacing: 8
-                    IconGlyph { name: "folder-plus"; width: 15; height: 15; color: Theme.inkSoft }
-                    Text {
-                        text: "Add folder"
-                        color: Theme.ink
-                        font.family: Theme.fontBody
-                        font.pixelSize: 13
-                        font.weight: Font.Medium
-                    }
-                }
-
-                MouseArea {
-                    id: afArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.addFolderRequested()
-                }
-            }
         }
+
+        // Animated Tab Content Container
+        ColumnLayout {
+            id: videoTabBody
+            Layout.fillWidth: true
+            spacing: 22
+            transform: Translate { id: videoTabShift; x: 0 }
 
         // Breadcrumb when inside a folder
         RowLayout {
@@ -255,41 +304,6 @@ SmoothScrollView {
                 }
             }
         }
-    }
-
-    component TabButtonLink: Item {
-        property string label: ""
-        property bool selected: false
-        signal clicked()
-
-        width: tabTxt.implicitWidth
-        height: 32
-
-        Text {
-            id: tabTxt
-            anchors.top: parent.top
-            anchors.topMargin: 4
-            text: parent.label
-            color: parent.selected ? Theme.ink : Theme.muted
-            font.family: Theme.fontBody
-            font.pixelSize: 15
-            font.weight: parent.selected ? Font.DemiBold : Font.Normal
-        }
-
-        Rectangle {
-            visible: parent.selected
-            anchors.bottom: parent.bottom
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(28, tabTxt.implicitWidth)
-            height: 2.5
-            radius: 2
-            color: Theme.accent
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: parent.clicked()
         }
     }
 }
