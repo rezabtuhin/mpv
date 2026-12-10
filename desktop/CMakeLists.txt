@@ -18,6 +18,7 @@ find_package(Qt6 REQUIRED COMPONENTS
     OpenGL
     Sql
     Concurrent
+    Network
 )
 
 find_package(OpenGL REQUIRED)
@@ -81,6 +82,8 @@ qt_add_executable(mpv-desktop
     src/MpvVideoItem.cpp
     src/AudioWaveformItem.h
     src/AudioWaveformItem.cpp
+    src/LyricsManager.h
+    src/LyricsManager.cpp
     src/MediaLibrary.h
     src/MediaLibrary.cpp
     src/ThumbnailProvider.h
@@ -104,6 +107,7 @@ qt_add_qml_module(mpv-desktop
         qml/components/MiniPlayer.qml
         qml/components/MediaCard.qml
         qml/components/AudioTheaterView.qml
+        qml/components/LyricsPanel.qml
         qml/components/PlayerHud.qml
         qml/components/TrackDrawer.qml
         qml/components/OpenUrlDialog.qml
@@ -137,6 +141,7 @@ target_link_libraries(mpv-desktop PRIVATE
     Qt6::OpenGL
     Qt6::Sql
     Qt6::Concurrent
+    Qt6::Network
     OpenGL::GL
     ${MPV_LIBRARY}
 )

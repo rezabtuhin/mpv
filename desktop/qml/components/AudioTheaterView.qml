@@ -6,8 +6,11 @@ import QtQuick.Shapes
 
 Item {
     id: root
-    property bool showQueue: true
+    property string rightPane: "lyrics" // "lyrics" | "queue" | "none"
     property bool drawerOpen: false
+    readonly property bool hasRightPane: rightPane === "lyrics" || rightPane === "queue"
+
+    signal requestRightPane(string pane)
 
     // Smoothly animated adaptive palette driven by current album art
     property color animDeep: mediaLib.paletteDeep
@@ -38,7 +41,7 @@ Item {
         Math.min(
             436,
             stageHeight - 114,
-            showQueue ? usableWidth * 0.36 : usableWidth * 0.44
+            root.hasRightPane ? usableWidth * 0.36 : usableWidth * 0.44
         )
     )
 
@@ -224,7 +227,7 @@ Item {
         id: leftStage
         width: root.coverSize
         spacing: 18
-        x: root.showQueue
+        x: root.hasRightPane
             ? root.leftMarginX
             : Math.round((root.usableWidth - width) / 2)
         y: root.topSafe + Math.max(0, Math.round((root.stageHeight - implicitHeight) / 2))
@@ -334,7 +337,34 @@ Item {
     }
 
     // =========================================================================
-    // LAYER 3: RIGHT-SIDE FROSTED QUEUE PANEL (Toggleable from bottom HUD)
+    // LAYER 3A: RIGHT-SIDE KARAOKE LYRICS PANEL (ytm-rs / Better Lyrics style)
+    // =========================================================================
+    LyricsPanel {
+        id: lyricsPanel
+        readonly property real gapX: Math.max(40, root.usableWidth * 0.055)
+        readonly property real rightMarginX: Math.max(32, root.usableWidth * 0.045)
+
+        x: root.leftMarginX + root.coverSize + gapX
+        y: root.topSafe
+        width: Math.max(240, root.usableWidth - x - rightMarginX)
+        height: root.stageHeight
+
+        accentColor: root.animAccent
+        activePane: root.visible && root.rightPane === "lyrics"
+        opacity: root.rightPane === "lyrics" ? 1.0 : 0.0
+        visible: opacity > 0.01 && width >= 220
+        Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+
+        transform: Translate {
+            x: root.rightPane === "lyrics" ? 0 : 24
+            Behavior on x { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+        }
+
+        onShowQueueRequested: root.requestRightPane("queue")
+    }
+
+    // =========================================================================
+    // LAYER 3B: RIGHT-SIDE FROSTED QUEUE PANEL (Toggleable from bottom HUD)
     // =========================================================================
     Item {
         id: queuePanel
@@ -346,12 +376,12 @@ Item {
         width: Math.max(240, root.usableWidth - x - rightMarginX)
         height: root.stageHeight
 
-        opacity: root.showQueue ? 1.0 : 0.0
+        opacity: root.rightPane === "queue" ? 1.0 : 0.0
         visible: opacity > 0.01 && width >= 220
         Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
 
         transform: Translate {
-            x: root.showQueue ? 0 : 24
+            x: root.rightPane === "queue" ? 0 : 24
             Behavior on x { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
         }
 

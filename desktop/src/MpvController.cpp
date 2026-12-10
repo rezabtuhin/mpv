@@ -790,13 +790,33 @@ void MpvController::updateMetadataFromNode(const mpv_node *node)
     m_tagTitle = findMeta({QStringLiteral("title")});
     m_artist = findMeta({QStringLiteral("artist"), QStringLiteral("album_artist"), QStringLiteral("performer")});
     m_album = findMeta({QStringLiteral("album")});
+    m_embeddedLyrics = findMeta({
+        QStringLiteral("lyrics"),
+        QStringLiteral("lyrics-eng"),
+        QStringLiteral("unsyncedlyrics"),
+        QStringLiteral("unsynced lyrics"),
+        QStringLiteral("uslt"),
+        QStringLiteral("sylt"),
+    });
+    if (m_embeddedLyrics.isEmpty()) {
+        for (auto it = meta.cbegin(); it != meta.cend(); ++it) {
+            if (it.key().startsWith(QStringLiteral("lyrics-"), Qt::CaseInsensitive)
+                || it.key().startsWith(QStringLiteral("lyrics_"), Qt::CaseInsensitive)) {
+                const QString v = it.value().toString().trimmed();
+                if (!v.isEmpty()) {
+                    m_embeddedLyrics = v;
+                    break;
+                }
+            }
+        }
+    }
     emit metadataChanged();
     emit mediaTitleChanged();
 }
 
 void MpvController::clearTransientMetadata()
 {
-    const bool hadMeta = !m_tagTitle.isEmpty() || !m_artist.isEmpty() || !m_album.isEmpty();
+    const bool hadMeta = !m_tagTitle.isEmpty() || !m_artist.isEmpty() || !m_album.isEmpty() || !m_embeddedLyrics.isEmpty();
     const bool hadTitle = !m_mediaTitle.isEmpty() || !m_filename.isEmpty();
     const bool hadTech = !m_audioCodec.isEmpty() || m_audioBitrateKbps != 0;
     const bool hadDur = m_duration > 0.0;
@@ -804,6 +824,7 @@ void MpvController::clearTransientMetadata()
     m_tagTitle.clear();
     m_artist.clear();
     m_album.clear();
+    m_embeddedLyrics.clear();
     m_mediaTitle.clear();
     m_filename.clear();
     m_audioCodec.clear();

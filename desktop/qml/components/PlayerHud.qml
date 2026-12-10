@@ -9,7 +9,7 @@ Item {
     property Window targetWindow: null
     property bool drawerOpen: false
     property string activeDrawerTab: "tracks"
-    property bool audioQueueVisible: true
+    property string audioRightPane: "lyrics"
     property string toastText: ""
 
     readonly property bool isAudioMode: mpv.hasMedia && !mpv.hasVideo
@@ -25,7 +25,7 @@ Item {
     signal openDrawer(string tab)
     signal closeDrawer()
     signal loadSubtitleRequested()
-    signal toggleAudioQueue()
+    signal setAudioRightPane(string pane)
 
     property bool hudVisible: true
     readonly property bool shouldStayVisible: root.isAudioMode || mpv.paused || drawerOpen || scrubArea.containsMouse || scrubArea.pressed || bottomBarHover.hovered || topBarHover.hovered
@@ -116,14 +116,15 @@ Item {
         }
     }
 
-    // Dedicated Audio Theater Canvas (animated adaptive background + left Album Art/Metadata + right Queue)
+    // Dedicated Audio Theater Canvas (animated adaptive background + left Album Art/Metadata + right Lyrics/Queue)
     AudioTheaterView {
         id: audioTheater
         anchors.fill: parent
         z: 2
         visible: root.isAudioMode
-        showQueue: root.audioQueueVisible
+        rightPane: root.audioRightPane
         drawerOpen: root.drawerOpen
+        onRequestRightPane: (pane) => root.setAudioRightPane(pane)
     }
 
     // Center buffering pill
@@ -930,15 +931,26 @@ Item {
                     onClicked: root.openDrawer("chapters")
                 }
 
+                // Lyrics Toggle (Audio mode only — right beside Queue, matches ytm-rs)
+                HudIconBtn {
+                    visible: root.isAudioMode
+                    iconName: "lyrics"
+                    iconSize: 21
+                    active: root.audioRightPane === "lyrics"
+                    accentColor: root.seekAccent
+                    tooltip: "Lyrics"
+                    onClicked: root.setAudioRightPane(root.audioRightPane === "lyrics" ? "none" : "lyrics")
+                }
+
                 // Up Next / Play Queue (Audio mode toggles right-side inline queue; Video mode opens Queue drawer)
                 HudIconBtn {
                     iconName: "queue"
                     iconSize: 22
-                    active: root.isAudioMode ? root.audioQueueVisible : (root.drawerOpen && root.activeDrawerTab === "queue")
+                    active: root.isAudioMode ? (root.audioRightPane === "queue") : (root.drawerOpen && root.activeDrawerTab === "queue")
                     accentColor: root.seekAccent
                     onClicked: {
                         if (root.isAudioMode) {
-                            root.toggleAudioQueue()
+                            root.setAudioRightPane(root.audioRightPane === "queue" ? "none" : "queue")
                         } else {
                             root.openDrawer("queue")
                         }

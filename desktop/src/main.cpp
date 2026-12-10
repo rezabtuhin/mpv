@@ -11,6 +11,7 @@
 #include <clocale>
 
 #include "AppSettings.h"
+#include "LyricsManager.h"
 #include "MediaLibrary.h"
 #include "MpvController.h"
 #include "ThumbnailProvider.h"
@@ -43,6 +44,7 @@ int main(int argc, char *argv[])
     AppSettings settings;
     MediaLibrary library;
     MpvController mpv(settings.savedVolume(), settings.savedMuted());
+    LyricsManager lyricsMgr;
     WindowHelper windowHelper;
 
     mpv.setResumeEnabled(settings.resumePlayback());
@@ -82,6 +84,7 @@ int main(int argc, char *argv[])
     engine.addImageProvider(QStringLiteral("preview"), new ThumbnailProvider(ThumbnailProvider::SeekPreview));
 
     engine.rootContext()->setContextProperty(QStringLiteral("mpv"), &mpv);
+    engine.rootContext()->setContextProperty(QStringLiteral("lyricsMgr"), &lyricsMgr);
     engine.rootContext()->setContextProperty(QStringLiteral("mediaLib"), &library);
     engine.rootContext()->setContextProperty(QStringLiteral("appSettings"), &settings);
     engine.rootContext()->setContextProperty(QStringLiteral("windowHelper"), &windowHelper);

@@ -93,7 +93,8 @@ Window {
     readonly property bool theaterAnimating: theaterProgress > 0.001 && theaterProgress < 0.999
     property bool drawerOpen: false
     property string activeDrawerTab: "tracks"
-    property bool audioQueueVisible: true
+    property string audioRightPane: "lyrics"
+    property string lastLyricsPath: ""
     property string pendingFolderKind: "video"
     property int pendingPlaylistId: -1
     readonly property bool modalDialogOpen: openUrlDialog.opened
@@ -167,6 +168,47 @@ Window {
         onTriggered: appWindow.loadStartupFilesIfNeeded()
     }
 
+    // Coalesce rapid path + metadata + duration signals on audio track load before requesting lyrics
+    Timer {
+        id: lyricsFetchTimer
+        interval: 75
+        repeat: false
+        onTriggered: {
+            if (!mpv.hasMedia || mpv.hasVideo || mpv.currentPath.length === 0) {
+                appWindow.lastLyricsPath = ""
+                lyricsMgr.clear()
+                return
+            }
+            var info = mediaLib.mediaInfoFor(mpv.currentPath)
+            var title = mpv.tagTitle || info.title || mpv.mediaTitle || ""
+            var artist = mpv.artist || info.artist || ""
+            var album = mpv.album || info.album || ""
+            var dur = mpv.duration > 0 ? mpv.duration : (info.duration || 0)
+            lyricsMgr.requestLyrics(mpv.currentPath, title, artist, album, dur, mpv.embeddedLyrics)
+        }
+    }
+
+    function scheduleLyricsSync() {
+        if (!mpv.hasMedia || mpv.hasVideo || mpv.currentPath.length === 0) {
+            lyricsFetchTimer.stop()
+            appWindow.lastLyricsPath = ""
+            lyricsMgr.clear()
+            return
+        }
+        if (appWindow.lastLyricsPath !== mpv.currentPath) {
+            appWindow.lastLyricsPath = mpv.currentPath
+            lyricsMgr.clear()
+        }
+        lyricsFetchTimer.restart()
+    }
+
+    Connections {
+        target: lyricsMgr
+        function onToastMessage(msg) {
+            playerHud.showToast(msg)
+        }
+    }
+
     Connections {
         target: mpv
         function onToastMessage(msg) {
@@ -176,6 +218,20 @@ Window {
             if (mpv.currentPath.length > 0 && !mpv.hasVideo) {
                 mediaLib.updateAlbumPalette(mpv.currentPath)
             }
+            appWindow.scheduleLyricsSync()
+        }
+        function onMetadataChanged() {
+            if (mpv.hasMedia && !mpv.hasVideo) {
+                appWindow.scheduleLyricsSync()
+            }
+        }
+        function onDurationChanged() {
+            if (mpv.hasMedia && !mpv.hasVideo && mpv.duration > 0) {
+                appWindow.scheduleLyricsSync()
+            }
+        }
+        function onHasMediaChanged() {
+            appWindow.scheduleLyricsSync()
         }
         function onHasVideoChanged() {
             if (mpv.hasMedia && !mpv.hasVideo) {
@@ -186,6 +242,7 @@ Window {
                     appWindow.drawerOpen = false
                 }
             }
+            appWindow.scheduleLyricsSync()
         }
     }
 
@@ -438,11 +495,11 @@ Window {
         targetWindow: appWindow
         drawerOpen: appWindow.drawerOpen
         activeDrawerTab: appWindow.activeDrawerTab
-        audioQueueVisible: appWindow.audioQueueVisible
+        audioRightPane: appWindow.audioRightPane
 
         onBackToLibrary: appWindow.leaveTheater()
         onToggleFullscreen: appWindow.toggleFullscreenMode()
-        onToggleAudioQueue: appWindow.audioQueueVisible = !appWindow.audioQueueVisible
+        onSetAudioRightPane: (pane) => appWindow.audioRightPane = pane
         onOpenDrawer: (tab) => {
             if (appWindow.drawerOpen && appWindow.activeDrawerTab === tab) {
                 appWindow.drawerOpen = false

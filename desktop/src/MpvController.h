@@ -28,6 +28,7 @@ class MpvController : public QObject {
     Q_PROPERTY(QString currentPath READ currentPath NOTIFY currentPathChanged)
     Q_PROPERTY(QString artist READ artist NOTIFY metadataChanged)
     Q_PROPERTY(QString album READ album NOTIFY metadataChanged)
+    Q_PROPERTY(QString embeddedLyrics READ embeddedLyrics NOTIFY metadataChanged)
 
     Q_PROPERTY(double position READ position NOTIFY positionChanged)
     Q_PROPERTY(double duration READ duration NOTIFY durationChanged)
@@ -98,6 +99,7 @@ public:
     QString currentPath() const { return m_currentPath; }
     QString artist() const { return m_artist; }
     QString album() const { return m_album; }
+    QString embeddedLyrics() const { return m_embeddedLyrics; }
 
     double position() const { return m_position; }
     double duration() const { return m_duration; }
@@ -295,6 +297,7 @@ private:
     QString m_currentPath;
     QString m_artist;
     QString m_album;
+    QString m_embeddedLyrics;
 
     double m_position = 0.0;
     double m_duration = 0.0;
