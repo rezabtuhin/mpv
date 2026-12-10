@@ -1,0 +1,549 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Dialogs
+import QtQuick.Layouts
+import QtQuick.Window
+import MpvDesktop
+import "components"
+import "views"
+
+Window {
+    id: appWindow
+    visible: true
+    width: 1280
+    height: 780
+    minimumWidth: 820
+    minimumHeight: 540
+    title: mpv.hasMedia ? (mpv.mediaTitle + " — mpv") : "mpv"
+    color: Theme.canvas
+    flags: Qt.Window | Qt.FramelessWindowHint
+
+    property string currentSection: "home"
+    property bool theaterMode: false
+    property real theaterProgress: theaterMode ? 1.0 : 0.0
+    readonly property bool theaterAnimating: theaterProgress > 0.001 && theaterProgress < 0.999
+    property bool drawerOpen: false
+    property string activeDrawerTab: "tracks"
+    property string pendingFolderKind: "video"
+    property int pendingPlaylistId: -1
+    readonly property bool modalDialogOpen: openUrlDialog.opened
+
+    Behavior on theaterProgress {
+        NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
+    }
+
+    function enterTheater() {
+        if (!mpv.hasMedia) return
+        windowHelper.clearTextFocus()
+        theaterMode = true
+        playerHud.wakeHud()
+    }
+
+    function exitFullscreen() {
+        windowHelper.exitFullscreen(appWindow)
+    }
+
+    function leaveTheater() {
+        windowHelper.exitFullscreen(appWindow)
+        drawerOpen = false
+        theaterMode = false
+    }
+
+    function toggleFullscreenMode() {
+        if (!windowHelper.isFullscreen(appWindow) && mpv.hasMedia) {
+            theaterMode = true
+        }
+        windowHelper.toggleFullscreen(appWindow)
+        playerHud.wakeHud()
+    }
+
+    function playMediaFile(path, resumePos, openTheater) {
+        windowHelper.clearTextFocus()
+        mpv.openFile(path, false, resumePos)
+        if (openTheater !== false && (appSettings.autoOpenTheater || mediaLib.isVideoFile(path))) {
+            theaterMode = true
+            playerHud.wakeHud()
+        }
+    }
+
+    function playTrackList(paths, startIndex, openTheater) {
+        windowHelper.clearTextFocus()
+        mpv.openFiles(paths, startIndex, false)
+        if (openTheater === true) {
+            theaterMode = true
+            playerHud.wakeHud()
+        }
+    }
+
+    property bool startupLoaded: false
+
+    function loadStartupFilesIfNeeded() {
+        if (startupLoaded || !startupFiles || startupFiles.length === 0) return
+        startupLoaded = true
+        if (startupFiles.length === 1) {
+            var f = startupFiles[0]
+            var resume = appSettings.resumePlayback ? mediaLib.savedPositionFor(f) : 0
+            mpv.openFile(f, false, resume)
+        } else {
+            mpv.openFiles(startupFiles, 0, false)
+        }
+        theaterMode = true
+        playerHud.wakeHud()
+    }
+
+    // Fallback timer if running under software QML without OpenGL renderReady
+    Timer {
+        interval: 600
+        running: startupFiles && startupFiles.length > 0 && !appWindow.startupLoaded
+        repeat: false
+        onTriggered: appWindow.loadStartupFilesIfNeeded()
+    }
+
+    Connections {
+        target: mpv
+        function onToastMessage(msg) {
+            playerHud.showToast(msg)
+        }
+    }
+
+    // =========================================================================
+    // LAYER 1: LIBRARY SHELL (Title Bar + Sidebar + Views + MiniPlayer Dock)
+    // =========================================================================
+    ColumnLayout {
+        id: libraryShell
+        anchors.fill: parent
+        spacing: 0
+        visible: appWindow.theaterProgress < 0.999
+
+        CustomTitleBar {
+            Layout.fillWidth: true
+            targetWindow: appWindow
+            titleText: "mpv"
+            showBackButton: false
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 0
+
+            Sidebar {
+                id: sidebar
+                Layout.fillHeight: true
+                Layout.preferredWidth: implicitWidth
+                Layout.minimumWidth: implicitWidth
+                Layout.maximumWidth: implicitWidth
+                activeSection: appWindow.currentSection
+                searchText: mediaLib.searchQuery
+                queueCount: mpv.playlistCount
+                onSectionSelected: (sec) => appWindow.currentSection = sec
+                onSearchEdited: (txt) => mediaLib.searchQuery = txt
+                onOpenFileClicked: openFileDialog.open()
+            }
+
+            // Right content area + bottom mini-player
+            Item {
+                id: contentArea
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+
+                StackLayout {
+                    id: viewStack
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: mpv.hasMedia ? (Theme.miniPlayerHeight + 24) : 0
+                    onCurrentIndexChanged: viewRevealAnim.restart()
+
+                    ParallelAnimation {
+                        id: viewRevealAnim
+                        NumberAnimation { target: viewStack; property: "opacity"; from: 0.55; to: 1.0; duration: 160; easing.type: Easing.OutCubic }
+                        NumberAnimation { target: viewStack; property: "anchors.topMargin"; from: 6; to: 0; duration: 170; easing.type: Easing.OutCubic }
+                    }
+                    currentIndex: {
+                        switch (appWindow.currentSection) {
+                        case "home": return 0
+                        case "videos": return 1
+                        case "music": return 2
+                        case "network": return 3
+                        case "queue": return 4
+                        case "playlists": return 5
+                        case "settings": return 6
+                        default: return 0
+                        }
+                    }
+
+                    HomeView {
+                        onPlayMedia: (p, pos) => appWindow.playMediaFile(p, pos, true)
+                        onEnqueueMedia: (p) => mpv.openFile(p, true, 0)
+                        onOpenFileRequested: openFileDialog.open()
+                        onOpenUrlRequested: openUrlDialog.open()
+                        onAddFolderRequested: (k) => { appWindow.pendingFolderKind = k; addFolderDialog.open() }
+                    }
+
+                    VideosView {
+                        onPlayMedia: (p, pos) => appWindow.playMediaFile(p, pos, true)
+                        onEnqueueMedia: (p) => mpv.openFile(p, true, 0)
+                        onAddFolderRequested: { appWindow.pendingFolderKind = "video"; addFolderDialog.open() }
+                    }
+
+                    MusicView {
+                        onPlayTracks: (paths, idx) => appWindow.playTrackList(paths, idx, false)
+                        onEnqueueTrack: (p) => mpv.openFile(p, true, 0)
+                        onShuffleAllMusic: {
+                            var all = mediaLib.allMusicPaths()
+                            if (all.length > 0) {
+                                appWindow.playTrackList(all, 0, false)
+                                mpv.toggleShuffle()
+                            }
+                        }
+                        onAddFolderRequested: { appWindow.pendingFolderKind = "music"; addFolderDialog.open() }
+                    }
+
+                    NetworkView {
+                        onPlayUrl: (u) => {
+                            mpv.openUrl(u, false)
+                            appWindow.theaterMode = true
+                            playerHud.wakeHud()
+                        }
+                    }
+
+                    QueueView {
+                        onAddFilesRequested: appendFilesDialog.open()
+                        onOpenTheaterRequested: appWindow.enterTheater()
+                    }
+
+                    PlaylistsView {
+                        onPlayTracks: (paths, idx) => appWindow.playTrackList(paths, idx, true)
+                        onImportPlaylistRequested: importM3uDialog.open()
+                        onAddFilesToPlaylistRequested: (plId) => {
+                            appWindow.pendingPlaylistId = plId
+                            addToPlaylistDialog.open()
+                        }
+                    }
+
+                    SettingsView {
+                        onAddFolderRequested: (k) => { appWindow.pendingFolderKind = k; addFolderDialog.open() }
+                    }
+                }
+
+                // Docked Mini-Player bar (smoothly reveals when collapsing from Theater)
+                MiniPlayer {
+                    id: miniPlayer
+                    visible: mpv.hasMedia
+                    opacity: Math.max(0.0, Math.min(1.0, 1.0 - appWindow.theaterProgress * 1.6))
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.leftMargin: 18
+                    anchors.rightMargin: 18
+                    anchors.bottomMargin: 14
+                    onExpandRequested: appWindow.enterTheater()
+                    onQueueRequested: appWindow.currentSection = "queue"
+                    onFullscreenRequested: appWindow.toggleFullscreenMode()
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // LAYER 2: SINGLE PERSISTENT libmpv GPU VIDEO SURFACE
+    // Smooth GPU pop-up / pop-down morph between MiniPlayer slot and Theater
+    // with ZERO FBO reallocation during the animation and ZERO playback glitch!
+    // =========================================================================
+    Rectangle {
+        id: theaterBackdrop
+        anchors.fill: parent
+        color: "#000000"
+        opacity: appWindow.theaterProgress
+        visible: appWindow.theaterProgress > 0.001
+        z: 10
+    }
+
+    MpvVideoItem {
+        id: mpvVideo
+        controller: mpv
+        z: appWindow.theaterProgress > 0.001 ? 11 : 15
+        // Always keep visible=true inside viewport bounds so Qt creates MpvRenderer
+        // and mpv_render_context on frame 1 before any video loads.
+        visible: true
+        readonly property bool showingVideo: mpv.hasMedia && (appWindow.theaterProgress > 0.001 || mpv.hasVideo)
+        opacity: showingVideo ? 1.0 : 0.0
+
+        // Fully reactive window coordinates mathematically locked to miniPlayer.videoSlotItem
+        readonly property real miniX: contentArea.x + miniPlayer.x + 10
+        readonly property real miniY: Theme.titleBarHeight + miniPlayer.y + 8
+        readonly property real miniW: mpv.hasVideo ? 110 : 62
+        readonly property real miniH: 62
+        readonly property bool useFullCanvas: appWindow.theaterMode || appWindow.theaterAnimating
+
+        x: !showingVideo ? 0 : (useFullCanvas ? 0 : miniX)
+        y: !showingVideo ? 0 : (useFullCanvas ? 0 : miniY)
+        width: !showingVideo ? 2 : (useFullCanvas ? appWindow.width : miniW)
+        height: !showingVideo ? 2 : (useFullCanvas ? appWindow.height : miniH)
+
+        // GPU-only morph transform during Theater pop-up / pop-down (zero per-frame FBO churn!)
+        transform: [
+            Scale {
+                origin.x: 0
+                origin.y: 0
+                xScale: mpvVideo.useFullCanvas && appWindow.width > 0
+                    ? (mpvVideo.miniW / appWindow.width) + (1.0 - mpvVideo.miniW / appWindow.width) * appWindow.theaterProgress
+                    : 1.0
+                yScale: mpvVideo.useFullCanvas && appWindow.height > 0
+                    ? (mpvVideo.miniH / appWindow.height) + (1.0 - mpvVideo.miniH / appWindow.height) * appWindow.theaterProgress
+                    : 1.0
+            },
+            Translate {
+                x: mpvVideo.useFullCanvas ? mpvVideo.miniX * (1.0 - appWindow.theaterProgress) : 0
+                y: mpvVideo.useFullCanvas ? mpvVideo.miniY * (1.0 - appWindow.theaterProgress) : 0
+            }
+        ]
+
+        onRenderReadyChanged: {
+            if (renderReady) appWindow.loadStartupFilesIfNeeded()
+        }
+
+        // Hover expand overlay & click-to-theater when docked in MiniPlayer
+        Rectangle {
+            anchors.fill: parent
+            visible: mpvVideo.showingVideo && !appWindow.theaterMode && !appWindow.theaterAnimating
+            color: "#66000000"
+            opacity: miniVideoArea.containsMouse ? 1.0 : 0.0
+            Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
+
+            IconGlyph {
+                anchors.centerIn: parent
+                name: "chevron-up"
+                width: 22
+                height: 22
+                color: "#FFFFFF"
+            }
+        }
+
+        MouseArea {
+            id: miniVideoArea
+            anchors.fill: parent
+            enabled: mpvVideo.showingVideo && !appWindow.theaterMode && !appWindow.theaterAnimating
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: appWindow.enterTheater()
+        }
+    }
+
+    // =========================================================================
+    // LAYER 3: NETFLIX-STYLE THEATER HUD & SLIDE-OVER DRAWER
+    // =========================================================================
+    PlayerHud {
+        id: playerHud
+        anchors.fill: parent
+        z: 20
+        visible: appWindow.theaterProgress > 0.05
+        opacity: Math.max(0.0, Math.min(1.0, (appWindow.theaterProgress - 0.30) / 0.70))
+        targetWindow: appWindow
+        drawerOpen: appWindow.drawerOpen
+        activeDrawerTab: appWindow.activeDrawerTab
+
+        onBackToLibrary: appWindow.leaveTheater()
+        onToggleFullscreen: appWindow.toggleFullscreenMode()
+        onOpenDrawer: (tab) => {
+            if (appWindow.drawerOpen && appWindow.activeDrawerTab === tab) {
+                appWindow.drawerOpen = false
+            } else {
+                appWindow.activeDrawerTab = tab
+                appWindow.drawerOpen = true
+            }
+            wakeHud()
+        }
+        onCloseDrawer: appWindow.drawerOpen = false
+        onLoadSubtitleRequested: openSubtitleDialog.open()
+    }
+
+    TrackDrawer {
+        id: trackDrawer
+        z: 25
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        anchors.rightMargin: (appWindow.theaterMode && appWindow.drawerOpen) ? 0 : -width
+        visible: appWindow.theaterMode && (anchors.rightMargin > -width)
+        activeTab: appWindow.activeDrawerTab
+
+        Behavior on anchors.rightMargin {
+            NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
+        }
+
+        onTabSelected: (tab) => appWindow.activeDrawerTab = tab
+        onCloseRequested: appWindow.drawerOpen = false
+        onLoadSubtitleClicked: openSubtitleDialog.open()
+    }
+
+    // =========================================================================
+    // LAYER 4: DRAG-AND-DROP OVERLAY (Files & Subtitles anywhere in window)
+    // =========================================================================
+    DropArea {
+        anchors.fill: parent
+        z: 40
+        onDropped: (drop) => {
+            if (!drop.hasUrls || drop.urls.length === 0) return
+            var mediaPaths = []
+            for (var i = 0; i < drop.urls.length; ++i) {
+                var p = drop.urls[i].toString()
+                var lower = p.toLowerCase()
+                if (lower.endsWith(".srt") || lower.endsWith(".ass") || lower.endsWith(".ssa")
+                    || lower.endsWith(".vtt") || lower.endsWith(".sub") || lower.endsWith(".srv3")) {
+                    mpv.addSubtitleFile(p)
+                } else {
+                    mediaPaths.push(p)
+                }
+            }
+            if (mediaPaths.length === 1) {
+                var resume = appSettings.resumePlayback ? mediaLib.savedPositionFor(mediaPaths[0]) : 0
+                appWindow.playMediaFile(mediaPaths[0], resume, true)
+            } else if (mediaPaths.length > 1) {
+                appWindow.playTrackList(mediaPaths, 0, true)
+            }
+        }
+    }
+
+    // =========================================================================
+    // LAYER 5: GLOBAL KEYBOARD ROUTER (Handled reliably by WindowHelper C++ eventFilter)
+    // =========================================================================
+    Connections {
+        target: windowHelper
+        function onWakeHudRequested() {
+            if (appWindow.theaterMode) playerHud.wakeHud()
+        }
+        function onToggleFullscreenRequested() {
+            appWindow.toggleFullscreenMode()
+        }
+        function onEscapeRequested() {
+            if (appWindow.drawerOpen) appWindow.drawerOpen = false
+            else if (windowHelper.isFullscreen(appWindow)) appWindow.exitFullscreen()
+            else if (appWindow.theaterMode) appWindow.leaveTheater()
+        }
+        function onOpenFileRequested() { openFileDialog.open() }
+        function onOpenUrlRequested() { openUrlDialog.open() }
+        function onOpenTracksDrawerRequested() {
+            if (!appWindow.theaterMode) return
+            if (appWindow.drawerOpen && appWindow.activeDrawerTab === "tracks") {
+                appWindow.drawerOpen = false
+            } else {
+                appWindow.activeDrawerTab = "tracks"
+                appWindow.drawerOpen = true
+            }
+            playerHud.wakeHud()
+        }
+    }
+
+    // =========================================================================
+    // LAYER 6: BORDERLESS 8px EDGE/CORNER RESIZE GRIPS (Wayland & X11 native!)
+    // =========================================================================
+    Item {
+        anchors.fill: parent
+        z: 100
+        visible: appWindow.visibility === Window.Windowed
+
+        readonly property int g: Theme.resizeMargin
+
+        MouseArea { anchors { top: parent.top; left: parent.left; right: parent.right; leftMargin: parent.g; rightMargin: parent.g } height: parent.g; cursorShape: Qt.SizeVerCursor; onPressed: appWindow.startSystemResize(Qt.TopEdge) }
+        MouseArea { anchors { bottom: parent.bottom; left: parent.left; right: parent.right; leftMargin: parent.g; rightMargin: parent.g } height: parent.g; cursorShape: Qt.SizeVerCursor; onPressed: appWindow.startSystemResize(Qt.BottomEdge) }
+        MouseArea { anchors { left: parent.left; top: parent.top; bottom: parent.bottom; topMargin: parent.g; bottomMargin: parent.g } width: parent.g; cursorShape: Qt.SizeHorCursor; onPressed: appWindow.startSystemResize(Qt.LeftEdge) }
+        MouseArea { anchors { right: parent.right; top: parent.top; bottom: parent.bottom; topMargin: parent.g; bottomMargin: parent.g } width: parent.g; cursorShape: Qt.SizeHorCursor; onPressed: appWindow.startSystemResize(Qt.RightEdge) }
+
+        MouseArea { anchors { top: parent.top; left: parent.left } width: parent.g; height: parent.g; cursorShape: Qt.SizeFDiagCursor; onPressed: appWindow.startSystemResize(Qt.TopEdge | Qt.LeftEdge) }
+        MouseArea { anchors { top: parent.top; right: parent.right } width: parent.g; height: parent.g; cursorShape: Qt.SizeBDiagCursor; onPressed: appWindow.startSystemResize(Qt.TopEdge | Qt.RightEdge) }
+        MouseArea { anchors { bottom: parent.bottom; left: parent.left } width: parent.g; height: parent.g; cursorShape: Qt.SizeBDiagCursor; onPressed: appWindow.startSystemResize(Qt.BottomEdge | Qt.LeftEdge) }
+        MouseArea { anchors { bottom: parent.bottom; right: parent.right } width: parent.g; height: parent.g; cursorShape: Qt.SizeFDiagCursor; onPressed: appWindow.startSystemResize(Qt.BottomEdge | Qt.RightEdge) }
+    }
+
+    // Subtle 1px outer frame border in windowed mode
+    Rectangle {
+        anchors.fill: parent
+        z: 99
+        color: "transparent"
+        border.width: appWindow.visibility === Window.Windowed ? 1 : 0
+        border.color: Theme.hairline
+    }
+
+    // =========================================================================
+    // DIALOGS
+    // =========================================================================
+    OpenUrlDialog {
+        id: openUrlDialog
+        onStreamSubmitted: (url) => {
+            mediaLib.recordNetworkStream(url, "")
+            mpv.openUrl(url, false)
+            appWindow.theaterMode = true
+            playerHud.wakeHud()
+        }
+    }
+
+    FileDialog {
+        id: openFileDialog
+        title: "Open media file(s)"
+        fileMode: FileDialog.OpenFiles
+        nameFilters: [
+            "Media files (*.mkv *.mp4 *.webm *.avi *.mov *.m4v *.ts *.mp3 *.flac *.m4a *.ogg *.opus *.wav *.aac)",
+            "All files (*)"
+        ]
+        onAccepted: {
+            if (selectedFiles.length === 1) {
+                var p = selectedFiles[0].toString()
+                var resume = appSettings.resumePlayback ? mediaLib.savedPositionFor(p) : 0
+                appWindow.playMediaFile(p, resume, true)
+            } else if (selectedFiles.length > 1) {
+                var list = []
+                for (var i = 0; i < selectedFiles.length; ++i) list.push(selectedFiles[i].toString())
+                appWindow.playTrackList(list, 0, true)
+            }
+        }
+    }
+
+    FileDialog {
+        id: appendFilesDialog
+        title: "Add files to queue"
+        fileMode: FileDialog.OpenFiles
+        onAccepted: {
+            for (var i = 0; i < selectedFiles.length; ++i) {
+                mpv.openFile(selectedFiles[i].toString(), true, 0)
+            }
+        }
+    }
+
+    FileDialog {
+        id: openSubtitleDialog
+        title: "Load subtitle file"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["Subtitles (*.srt *.ass *.ssa *.vtt *.sub *.srv3 *.idx)", "All files (*)"]
+        onAccepted: mpv.addSubtitleFile(selectedFile.toString())
+    }
+
+    FileDialog {
+        id: importM3uDialog
+        title: "Import M3U playlist"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["Playlists (*.m3u *.m3u8)", "All files (*)"]
+        onAccepted: mediaLib.importM3uPlaylist(selectedFile.toString())
+    }
+
+    FileDialog {
+        id: addToPlaylistDialog
+        title: "Add files to playlist"
+        fileMode: FileDialog.OpenFiles
+        onAccepted: {
+            if (appWindow.pendingPlaylistId <= 0) return
+            for (var i = 0; i < selectedFiles.length; ++i) {
+                mediaLib.addToPlaylist(appWindow.pendingPlaylistId, selectedFiles[i].toString(), "")
+            }
+        }
+    }
+
+    FolderDialog {
+        id: addFolderDialog
+        title: "Select media folder"
+        onAccepted: mediaLib.addFolder(selectedFolder.toString(), appWindow.pendingFolderKind)
+    }
+}

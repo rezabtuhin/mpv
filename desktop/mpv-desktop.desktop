@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=mpv Desktop
+GenericName=Media Player
+Comment=Modern desktop media player powered by libmpv
+Exec=/home/snacks/Documents/Codes/mpv/desktop/build/mpv-desktop %U
+Icon=/home/snacks/Documents/Codes/mpv/desktop/assets/app-icon.png
+Terminal=false
+Categories=AudioVideo;Audio;Video;Player;TV;
+MimeType=video/mp4;video/x-matroska;video/webm;video/x-msvideo;video/quicktime;audio/mpeg;audio/flac;audio/ogg;audio/mp4;audio/wav;
+StartupWMClass=mpv-desktop

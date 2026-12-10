@@ -1,0 +1,1048 @@
+#include "MediaLibrary.h"
+#include "MpvController.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMetaObject>
+#include <QProcess>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QStandardPaths>
+#include <QTextStream>
+#include <QUrl>
+#include <QtConcurrent>
+
+namespace {
+const QStringList kVideoExts = {
+    QStringLiteral("mkv"), QStringLiteral("mp4"), QStringLiteral("webm"),
+    QStringLiteral("avi"), QStringLiteral("mov"), QStringLiteral("m4v"),
+    QStringLiteral("ts"), QStringLiteral("m2ts"), QStringLiteral("flv"),
+    QStringLiteral("wmv"), QStringLiteral("mpg"), QStringLiteral("mpeg"),
+    QStringLiteral("ogv"), QStringLiteral("3gp"), QStringLiteral("iso")
+};
+
+const QStringList kAudioExts = {
+    QStringLiteral("mp3"), QStringLiteral("flac"), QStringLiteral("m4a"),
+    QStringLiteral("ogg"), QStringLiteral("opus"), QStringLiteral("wav"),
+    QStringLiteral("aac"), QStringLiteral("wma"), QStringLiteral("aiff"),
+    QStringLiteral("ape"), QStringLiteral("wv"), QStringLiteral("mka"),
+    QStringLiteral("alac")
+};
+
+const QStringList kIgnoredDirs = {
+    QStringLiteral("/CMakeFiles/"),
+    QStringLiteral("/node_modules/"),
+    QStringLiteral("/.git/"),
+    QStringLiteral("/__pycache__/"),
+    QStringLiteral("/.cache/")
+};
+
+bool isLikelyNonVideoTs(const QFileInfo &fi)
+{
+    if (fi.suffix().toLower() != QStringLiteral("ts")) return false;
+    // CMake compiler_depend.ts and TypeScript source files are tiny or lack MPEG-TS 0x47 sync bytes.
+    if (fi.size() < 65536) return true;
+    QFile f(fi.absoluteFilePath());
+    if (f.open(QIODevice::ReadOnly)) {
+        const QByteArray head = f.read(377);
+        if (head.size() >= 189 && static_cast<unsigned char>(head[0]) == 0x47
+            && static_cast<unsigned char>(head[188]) == 0x47) {
+            return false;
+        }
+        return true;
+    }
+    return true;
+}
+
+bool isIgnoredMediaPath(const QString &filePath)
+{
+    for (const QString &seg : kIgnoredDirs) {
+        if (filePath.contains(seg)) return true;
+    }
+    return false;
+}
+
+QString normalizeLocalPath(const QString &input)
+{
+    if (input.startsWith(QStringLiteral("file://"))) {
+        return QUrl(input).toLocalFile();
+    }
+    return QDir::cleanPath(input);
+}
+
+QVariantMap rowToMediaMap(const QSqlQuery &q)
+{
+    const QString path = q.value(0).toString();
+    const double duration = q.value(8).toDouble();
+    const double lastPos = q.value(12).toDouble();
+    double progress = (duration > 1.0 && lastPos > 0.0) ? qBound(0.0, lastPos / duration, 1.0) : 0.0;
+
+    return {
+        {QStringLiteral("path"), path},
+        {QStringLiteral("title"), q.value(1).toString()},
+        {QStringLiteral("fileName"), q.value(2).toString()},
+        {QStringLiteral("dirPath"), q.value(3).toString()},
+        {QStringLiteral("kind"), q.value(4).toString()},
+        {QStringLiteral("artist"), q.value(5).toString()},
+        {QStringLiteral("album"), q.value(6).toString()},
+        {QStringLiteral("genre"), q.value(7).toString()},
+        {QStringLiteral("duration"), duration},
+        {QStringLiteral("durationText"), duration > 0.0 ? MpvController::formatTime(duration) : QString()},
+        {QStringLiteral("width"), q.value(9).toInt()},
+        {QStringLiteral("height"), q.value(10).toInt()},
+        {QStringLiteral("fileSize"), q.value(11).toLongLong()},
+        {QStringLiteral("lastPosition"), lastPos},
+        {QStringLiteral("lastPositionText"), MpvController::formatTime(lastPos)},
+        {QStringLiteral("progress"), progress},
+        {QStringLiteral("lastPlayed"), q.value(13).toLongLong()},
+        {QStringLiteral("thumbUrl"), MediaLibrary::thumbUrl(path)},
+    };
+}
+} // namespace
+
+MediaLibrary::MediaLibrary(QObject *parent)
+    : QObject(parent)
+{
+    if (initDatabase()) {
+        seedDefaultFolders();
+        reloadFoldersModel();
+        reloadAllModels();
+        reloadPlaylistsModel();
+        reloadNetworkModel();
+        rescan();
+    }
+}
+
+MediaLibrary::~MediaLibrary()
+{
+    m_cancelScan.store(true);
+    if (m_db.isOpen()) {
+        m_db.close();
+    }
+    const QString connName = m_db.connectionName();
+    m_db = QSqlDatabase();
+    if (!connName.isEmpty()) {
+        QSqlDatabase::removeDatabase(connName);
+    }
+}
+
+bool MediaLibrary::initDatabase()
+{
+    const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QDir().mkpath(dataDir);
+    m_dbPath = QDir(dataDir).filePath(QStringLiteral("library.db"));
+
+    m_db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("mpv_desktop_main"));
+    m_db.setDatabaseName(m_dbPath);
+    if (!m_db.open()) {
+        qWarning("MediaLibrary: Could not open SQLite database: %s",
+                 qPrintable(m_db.lastError().text()));
+        return false;
+    }
+
+    QSqlQuery q(m_db);
+    q.exec(QStringLiteral("PRAGMA journal_mode=WAL"));
+    q.exec(QStringLiteral("PRAGMA busy_timeout=5000"));
+    q.exec(QStringLiteral("PRAGMA foreign_keys=ON"));
+
+    q.exec(QStringLiteral(
+        "CREATE TABLE IF NOT EXISTS folders ("
+        "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        "  path TEXT UNIQUE NOT NULL,"
+        "  kind TEXT NOT NULL"
+        ")"));
+
+    q.exec(QStringLiteral(
+        "CREATE TABLE IF NOT EXISTS media_items ("
+        "  path TEXT PRIMARY KEY,"
+        "  title TEXT NOT NULL,"
+        "  file_name TEXT NOT NULL,"
+        "  dir_path TEXT NOT NULL,"
+        "  kind TEXT NOT NULL,"
+        "  artist TEXT DEFAULT '',"
+        "  album TEXT DEFAULT '',"
+        "  genre TEXT DEFAULT '',"
+        "  duration REAL DEFAULT 0,"
+        "  width INTEGER DEFAULT 0,"
+        "  height INTEGER DEFAULT 0,"
+        "  file_size INTEGER DEFAULT 0,"
+        "  mtime INTEGER DEFAULT 0,"
+        "  last_position REAL DEFAULT 0,"
+        "  last_played INTEGER DEFAULT 0,"
+        "  play_count INTEGER DEFAULT 0,"
+        "  added_at INTEGER DEFAULT 0,"
+        "  probed INTEGER DEFAULT 0"
+        ")"));
+
+    q.exec(QStringLiteral(
+        "CREATE TABLE IF NOT EXISTS playlists ("
+        "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        "  name TEXT UNIQUE NOT NULL,"
+        "  created_at INTEGER NOT NULL"
+        ")"));
+
+    q.exec(QStringLiteral(
+        "CREATE TABLE IF NOT EXISTS playlist_entries ("
+        "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        "  playlist_id INTEGER NOT NULL,"
+        "  path TEXT NOT NULL,"
+        "  title TEXT NOT NULL,"
+        "  position INTEGER NOT NULL DEFAULT 0,"
+        "  FOREIGN KEY(playlist_id) REFERENCES playlists(id) ON DELETE CASCADE"
+        ")"));
+
+    q.exec(QStringLiteral(
+        "CREATE TABLE IF NOT EXISTS network_history ("
+        "  url TEXT PRIMARY KEY,"
+        "  title TEXT NOT NULL,"
+        "  last_played INTEGER NOT NULL"
+        ")"));
+
+    q.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_media_kind ON media_items(kind)"));
+    q.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_media_last_played ON media_items(last_played DESC)"));
+    return true;
+}
+
+void MediaLibrary::seedDefaultFolders()
+{
+    QSqlQuery check(m_db);
+    check.exec(QStringLiteral("SELECT COUNT(*) FROM folders"));
+    if (check.next() && check.value(0).toInt() > 0) {
+        return;
+    }
+
+    auto maybeAdd = [&](QStandardPaths::StandardLocation loc, const QString &kind) {
+        const QString dir = QStandardPaths::writableLocation(loc);
+        if (!dir.isEmpty() && QDir(dir).exists()) {
+            QSqlQuery ins(m_db);
+            ins.prepare(QStringLiteral("INSERT OR IGNORE INTO folders(path, kind) VALUES(?, ?)"));
+            ins.addBindValue(QDir::cleanPath(dir));
+            ins.addBindValue(kind);
+            ins.exec();
+        }
+    };
+
+    maybeAdd(QStandardPaths::MoviesLocation, QStringLiteral("video"));
+    maybeAdd(QStandardPaths::MusicLocation, QStringLiteral("music"));
+    maybeAdd(QStandardPaths::DownloadLocation, QStringLiteral("video"));
+}
+
+void MediaLibrary::setSearchQuery(const QString &q)
+{
+    if (m_searchQuery == q) return;
+    m_searchQuery = q;
+    emit searchQueryChanged();
+    reloadAllModels();
+}
+
+void MediaLibrary::setVideoSort(const QString &sort)
+{
+    if (m_videoSort == sort) return;
+    m_videoSort = sort;
+    reloadAllModels();
+}
+
+void MediaLibrary::setMusicSort(const QString &sort)
+{
+    if (m_musicSort == sort) return;
+    m_musicSort = sort;
+    reloadAllModels();
+}
+
+void MediaLibrary::addFolder(const QString &path, const QString &kind)
+{
+    const QString clean = normalizeLocalPath(path);
+    if (clean.isEmpty() || !QDir(clean).exists()) return;
+
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral("INSERT OR REPLACE INTO folders(path, kind) VALUES(?, ?)"));
+    q.addBindValue(clean);
+    q.addBindValue(kind == QStringLiteral("music") ? QStringLiteral("music") : QStringLiteral("video"));
+    q.exec();
+
+    reloadFoldersModel();
+    rescan();
+}
+
+void MediaLibrary::removeFolder(const QString &path)
+{
+    const QString clean = normalizeLocalPath(path);
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral("DELETE FROM folders WHERE path = ?"));
+    q.addBindValue(clean);
+    q.exec();
+
+    QSqlQuery prune(m_db);
+    prune.prepare(QStringLiteral("DELETE FROM media_items WHERE (dir_path = ? OR dir_path LIKE ?) AND last_played = 0"));
+    prune.addBindValue(clean);
+    prune.addBindValue(clean + QStringLiteral("/%"));
+    prune.exec();
+
+    reloadFoldersModel();
+    reloadAllModels();
+}
+
+QString MediaLibrary::cleanTitleFromFilename(const QString &fileName)
+{
+    QString base = QFileInfo(fileName).completeBaseName();
+    base.replace(QLatin1Char('_'), QLatin1Char(' '));
+    base.replace(QLatin1Char('.'), QLatin1Char(' '));
+    return base.simplified();
+}
+
+MediaLibrary::ProbeResult MediaLibrary::probeFileMetadata(const QString &path)
+{
+    ProbeResult res;
+    res.path = path;
+
+    QProcess proc;
+    proc.start(QStringLiteral("ffprobe"), {
+        QStringLiteral("-v"), QStringLiteral("quiet"),
+        QStringLiteral("-print_format"), QStringLiteral("json"),
+        QStringLiteral("-show_format"),
+        QStringLiteral("-show_streams"),
+        path
+    });
+    if (!proc.waitForFinished(4000) || proc.exitCode() != 0) {
+        return res;
+    }
+
+    const QJsonDocument doc = QJsonDocument::fromJson(proc.readAllStandardOutput());
+    if (!doc.isObject()) return res;
+
+    const QJsonObject root = doc.object();
+    const QJsonObject fmt = root.value(QStringLiteral("format")).toObject();
+    res.duration = fmt.value(QStringLiteral("duration")).toString().toDouble();
+
+    const QJsonObject tags = fmt.value(QStringLiteral("tags")).toObject();
+    auto findTag = [&](const QStringList &keys) -> QString {
+        for (const QString &k : keys) {
+            for (auto it = tags.constBegin(); it != tags.constEnd(); ++it) {
+                if (it.key().compare(k, Qt::CaseInsensitive) == 0) {
+                    const QString v = it.value().toString().trimmed();
+                    if (!v.isEmpty()) return v;
+                }
+            }
+        }
+        return {};
+    };
+
+    res.title = findTag({QStringLiteral("title")});
+    res.artist = findTag({QStringLiteral("artist"), QStringLiteral("album_artist"), QStringLiteral("performer")});
+    res.album = findTag({QStringLiteral("album")});
+    res.genre = findTag({QStringLiteral("genre")});
+
+    const QJsonArray streams = root.value(QStringLiteral("streams")).toArray();
+    for (const QJsonValue &sv : streams) {
+        const QJsonObject s = sv.toObject();
+        if (s.value(QStringLiteral("codec_type")).toString() == QStringLiteral("video")) {
+            int w = s.value(QStringLiteral("width")).toInt();
+            int h = s.value(QStringLiteral("height")).toInt();
+            if (w > 0 && h > 0) {
+                res.width = w;
+                res.height = h;
+                break;
+            }
+        }
+    }
+    return res;
+}
+
+void MediaLibrary::rescan()
+{
+    if (m_scanning.exchange(true)) return;
+    emit scanningChanged();
+
+    QList<QPair<QString, QString>> folders;
+    {
+        QSqlQuery q(m_db);
+        q.exec(QStringLiteral("SELECT path, kind FROM folders"));
+        while (q.next()) {
+            folders.append({q.value(0).toString(), q.value(1).toString()});
+        }
+    }
+
+    const QString dbPath = m_dbPath;
+    auto future = QtConcurrent::run([this, folders, dbPath]() {
+        const QString connName = QStringLiteral("mpv_desktop_scanner");
+        {
+            QSqlDatabase sdb = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connName);
+            sdb.setDatabaseName(dbPath);
+            if (!sdb.open()) {
+                m_scanning.store(false);
+                QMetaObject::invokeMethod(this, &MediaLibrary::scanningChanged, Qt::QueuedConnection);
+                return;
+            }
+
+            QSqlQuery pragma(sdb);
+            pragma.exec(QStringLiteral("PRAGMA busy_timeout=5000"));
+
+            const qint64 now = QDateTime::currentSecsSinceEpoch();
+            QStringList unprobedPaths;
+
+            sdb.transaction();
+            QSqlQuery upsert(sdb);
+            upsert.prepare(QStringLiteral(
+                "INSERT INTO media_items(path, title, file_name, dir_path, kind, file_size, mtime, added_at) "
+                "VALUES(?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(path) DO UPDATE SET "
+                "  file_size = excluded.file_size, "
+                "  mtime = excluded.mtime, "
+                "  probed = CASE WHEN media_items.mtime != excluded.mtime THEN 0 ELSE media_items.probed END"
+            ));
+
+            for (const auto &entry : folders) {
+                if (m_cancelScan.load()) break;
+                const QString &rootPath = entry.first;
+                const QString &folderKind = entry.second;
+                if (!QDir(rootPath).exists()) continue;
+
+                QDirIterator it(rootPath, QDir::Files | QDir::Readable, QDirIterator::Subdirectories);
+                while (it.hasNext() && !m_cancelScan.load()) {
+                    const QString filePath = QDir::cleanPath(it.next());
+                    if (isIgnoredMediaPath(filePath)) continue;
+                    const QFileInfo fi(filePath);
+                    if (fi.fileName().startsWith(QLatin1Char('.'))) continue;
+
+                    const QString ext = fi.suffix().toLower();
+                    QString itemKind;
+                    if (kVideoExts.contains(ext)) {
+                        if (isLikelyNonVideoTs(fi)) continue;
+                        itemKind = QStringLiteral("video");
+                    } else if (kAudioExts.contains(ext)) {
+                        itemKind = QStringLiteral("music");
+                    } else {
+                        continue;
+                    }
+                    // Keep music folders focused on audio unless files match
+                    if (folderKind == QStringLiteral("music") && itemKind != QStringLiteral("music")) {
+                        continue;
+                    }
+
+                    upsert.addBindValue(filePath);
+                    upsert.addBindValue(cleanTitleFromFilename(fi.fileName()));
+                    upsert.addBindValue(fi.fileName());
+                    upsert.addBindValue(QDir::cleanPath(fi.absolutePath()));
+                    upsert.addBindValue(itemKind);
+                    upsert.addBindValue(fi.size());
+                    upsert.addBindValue(fi.lastModified().toSecsSinceEpoch());
+                    upsert.addBindValue(now);
+                    upsert.exec();
+                }
+            }
+            sdb.commit();
+
+            // Remove deleted files and previously indexed non-video .ts / build artifacts from DB
+            {
+                QSqlQuery checkAll(sdb);
+                checkAll.exec(QStringLiteral("SELECT path FROM media_items"));
+                QStringList missing;
+                while (checkAll.next()) {
+                    const QString p = checkAll.value(0).toString();
+                    if (!p.contains(QStringLiteral("://"))) {
+                        const QFileInfo fi(p);
+                        if (!fi.exists() || isIgnoredMediaPath(p) || isLikelyNonVideoTs(fi)) {
+                            missing.append(p);
+                        }
+                    }
+                }
+                if (!missing.isEmpty()) {
+                    sdb.transaction();
+                    QSqlQuery del(sdb);
+                    del.prepare(QStringLiteral("DELETE FROM media_items WHERE path = ?"));
+                    for (const QString &p : missing) {
+                        del.addBindValue(p);
+                        del.exec();
+                    }
+                    sdb.commit();
+                }
+            }
+
+            // Refresh UI immediately with newly discovered files
+            QMetaObject::invokeMethod(this, &MediaLibrary::reloadAllModels, Qt::QueuedConnection);
+
+            // Probe metadata for items not yet probed
+            {
+                QSqlQuery qUnprobed(sdb);
+                qUnprobed.exec(QStringLiteral("SELECT path FROM media_items WHERE probed = 0 LIMIT 250"));
+                while (qUnprobed.next()) {
+                    unprobedPaths.append(qUnprobed.value(0).toString());
+                }
+            }
+
+            QSqlQuery updateMeta(sdb);
+            updateMeta.prepare(QStringLiteral(
+                "UPDATE media_items SET "
+                "  title = CASE WHEN ? != '' THEN ? ELSE title END, "
+                "  artist = ?, album = ?, genre = ?, duration = ?, width = ?, height = ?, probed = 1 "
+                "WHERE path = ?"
+            ));
+
+            int batchCount = 0;
+            for (const QString &p : unprobedPaths) {
+                if (m_cancelScan.load()) break;
+                const ProbeResult pr = probeFileMetadata(p);
+                updateMeta.addBindValue(pr.title);
+                updateMeta.addBindValue(pr.title);
+                updateMeta.addBindValue(pr.artist);
+                updateMeta.addBindValue(pr.album);
+                updateMeta.addBindValue(pr.genre);
+                updateMeta.addBindValue(pr.duration);
+                updateMeta.addBindValue(pr.width);
+                updateMeta.addBindValue(pr.height);
+                updateMeta.addBindValue(p);
+                updateMeta.exec();
+
+                if (++batchCount % 12 == 0) {
+                    QMetaObject::invokeMethod(this, &MediaLibrary::reloadAllModels, Qt::QueuedConnection);
+                }
+            }
+
+            sdb.close();
+        }
+        QSqlDatabase::removeDatabase(connName);
+
+        m_scanning.store(false);
+        QMetaObject::invokeMethod(this, [this]() {
+            reloadAllModels();
+            emit scanningChanged();
+        }, Qt::QueuedConnection);
+    });
+    Q_UNUSED(future);
+}
+
+void MediaLibrary::recordProgress(const QString &path, const QString &title,
+                                  double position, double duration, bool isVideo)
+{
+    if (path.isEmpty()) return;
+
+    if (path.contains(QStringLiteral("://")) && !path.startsWith(QStringLiteral("file://"))) {
+        recordNetworkStream(path, title);
+        return;
+    }
+
+    const QString clean = normalizeLocalPath(path);
+    const QFileInfo fi(clean);
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    const QString kind = isVideo ? QStringLiteral("video")
+                                 : (isAudioFile(clean) ? QStringLiteral("music") : QStringLiteral("video"));
+    const QString displayTitle = !title.isEmpty() ? title : cleanTitleFromFilename(fi.fileName());
+
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral(
+        "INSERT INTO media_items(path, title, file_name, dir_path, kind, duration, file_size, mtime, last_position, last_played, play_count, added_at) "
+        "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?) "
+        "ON CONFLICT(path) DO UPDATE SET "
+        "  title = CASE WHEN media_items.title = '' THEN excluded.title ELSE media_items.title END, "
+        "  duration = CASE WHEN excluded.duration > 0 THEN excluded.duration ELSE media_items.duration END, "
+        "  last_position = excluded.last_position, "
+        "  last_played = excluded.last_played, "
+        "  play_count = media_items.play_count + 1"
+    ));
+    q.addBindValue(clean);
+    q.addBindValue(displayTitle);
+    q.addBindValue(fi.fileName());
+    q.addBindValue(QDir::cleanPath(fi.absolutePath()));
+    q.addBindValue(kind);
+    q.addBindValue(duration);
+    q.addBindValue(fi.exists() ? fi.size() : 0);
+    q.addBindValue(fi.exists() ? fi.lastModified().toSecsSinceEpoch() : 0);
+    q.addBindValue(position);
+    q.addBindValue(now);
+    q.addBindValue(now);
+    q.exec();
+
+    reloadAllModels();
+}
+
+double MediaLibrary::savedPositionFor(const QString &path) const
+{
+    const QString clean = normalizeLocalPath(path);
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral("SELECT last_position, duration FROM media_items WHERE path = ?"));
+    q.addBindValue(clean);
+    if (q.exec() && q.next()) {
+        double pos = q.value(0).toDouble();
+        double dur = q.value(1).toDouble();
+        if (dur > 10.0 && pos > 3.0 && pos < dur * 0.96) {
+            return pos;
+        }
+    }
+    return 0.0;
+}
+
+void MediaLibrary::removeFromRecent(const QString &path)
+{
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral("UPDATE media_items SET last_played = 0, last_position = 0 WHERE path = ?"));
+    q.addBindValue(normalizeLocalPath(path));
+    q.exec();
+    reloadAllModels();
+}
+
+void MediaLibrary::clearHistory()
+{
+    QSqlQuery q(m_db);
+    q.exec(QStringLiteral("UPDATE media_items SET last_played = 0, last_position = 0"));
+    q.exec(QStringLiteral("DELETE FROM network_history"));
+    reloadAllModels();
+    reloadNetworkModel();
+}
+
+void MediaLibrary::recordNetworkStream(const QString &url, const QString &title)
+{
+    const QString trimmed = url.trimmed();
+    if (trimmed.isEmpty()) return;
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral(
+        "INSERT INTO network_history(url, title, last_played) VALUES(?, ?, ?) "
+        "ON CONFLICT(url) DO UPDATE SET "
+        "  title = CASE WHEN excluded.title != '' THEN excluded.title ELSE network_history.title END, "
+        "  last_played = excluded.last_played"
+    ));
+    q.addBindValue(trimmed);
+    q.addBindValue(title.isEmpty() ? trimmed : title);
+    q.addBindValue(QDateTime::currentSecsSinceEpoch());
+    q.exec();
+    reloadNetworkModel();
+}
+
+void MediaLibrary::removeNetworkStream(const QString &url)
+{
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral("DELETE FROM network_history WHERE url = ?"));
+    q.addBindValue(url);
+    q.exec();
+    reloadNetworkModel();
+}
+
+int MediaLibrary::createPlaylist(const QString &name)
+{
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty()) return -1;
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral("INSERT OR IGNORE INTO playlists(name, created_at) VALUES(?, ?)"));
+    q.addBindValue(trimmed);
+    q.addBindValue(QDateTime::currentSecsSinceEpoch());
+    q.exec();
+
+    QSqlQuery idQ(m_db);
+    idQ.prepare(QStringLiteral("SELECT id FROM playlists WHERE name = ?"));
+    idQ.addBindValue(trimmed);
+    int id = -1;
+    if (idQ.exec() && idQ.next()) {
+        id = idQ.value(0).toInt();
+    }
+    reloadPlaylistsModel();
+    return id;
+}
+
+void MediaLibrary::deletePlaylist(int playlistId)
+{
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral("DELETE FROM playlists WHERE id = ?"));
+    q.addBindValue(playlistId);
+    q.exec();
+    reloadPlaylistsModel();
+}
+
+void MediaLibrary::addToPlaylist(int playlistId, const QString &path, const QString &title)
+{
+    if (playlistId <= 0 || path.isEmpty()) return;
+    QSqlQuery maxQ(m_db);
+    maxQ.prepare(QStringLiteral("SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_entries WHERE playlist_id = ?"));
+    maxQ.addBindValue(playlistId);
+    int nextPos = 0;
+    if (maxQ.exec() && maxQ.next()) nextPos = maxQ.value(0).toInt();
+
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral("INSERT INTO playlist_entries(playlist_id, path, title, position) VALUES(?, ?, ?, ?)"));
+    q.addBindValue(playlistId);
+    q.addBindValue(normalizeLocalPath(path));
+    q.addBindValue(title.isEmpty() ? cleanTitleFromFilename(QFileInfo(path).fileName()) : title);
+    q.addBindValue(nextPos);
+    q.exec();
+    reloadPlaylistsModel();
+}
+
+void MediaLibrary::removeFromPlaylist(int entryId)
+{
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral("DELETE FROM playlist_entries WHERE id = ?"));
+    q.addBindValue(entryId);
+    q.exec();
+    reloadPlaylistsModel();
+}
+
+QVariantList MediaLibrary::getPlaylistEntries(int playlistId) const
+{
+    QVariantList list;
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral(
+        "SELECT e.id, e.path, e.title, COALESCE(m.duration, 0) "
+        "FROM playlist_entries e LEFT JOIN media_items m ON e.path = m.path "
+        "WHERE e.playlist_id = ? ORDER BY e.position ASC, e.id ASC"
+    ));
+    q.addBindValue(playlistId);
+    if (q.exec()) {
+        while (q.next()) {
+            const QString path = q.value(1).toString();
+            const double dur = q.value(3).toDouble();
+            list.append(QVariantMap{
+                {QStringLiteral("id"), q.value(0).toInt()},
+                {QStringLiteral("path"), path},
+                {QStringLiteral("title"), q.value(2).toString()},
+                {QStringLiteral("durationText"), dur > 0 ? MpvController::formatTime(dur) : QString()},
+                {QStringLiteral("thumbUrl"), thumbUrl(path)},
+            });
+        }
+    }
+    return list;
+}
+
+int MediaLibrary::importM3uPlaylist(const QString &filePath)
+{
+    const QString clean = normalizeLocalPath(filePath);
+    QFile file(clean);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return -1;
+
+    const QFileInfo fi(clean);
+    int plId = createPlaylist(fi.completeBaseName());
+    if (plId <= 0) return -1;
+
+    QTextStream in(&file);
+    QString pendingTitle;
+    while (!in.atEnd()) {
+        const QString line = in.readLine().trimmed();
+        if (line.isEmpty()) continue;
+        if (line.startsWith(QStringLiteral("#EXTINF:"))) {
+            int comma = line.indexOf(QLatin1Char(','));
+            if (comma >= 0) pendingTitle = line.mid(comma + 1).trimmed();
+            continue;
+        }
+        if (line.startsWith(QLatin1Char('#'))) continue;
+
+        QString entryPath = line;
+        if (!entryPath.contains(QStringLiteral("://")) && QFileInfo(entryPath).isRelative()) {
+            entryPath = QDir(fi.absolutePath()).filePath(entryPath);
+        }
+        addToPlaylist(plId, entryPath, pendingTitle);
+        pendingTitle.clear();
+    }
+    return plId;
+}
+
+QVariantList MediaLibrary::getVideosInFolder(const QString &dirPath) const
+{
+    QVariantList list;
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral(
+        "SELECT path, title, file_name, dir_path, kind, artist, album, genre, "
+        "       duration, width, height, file_size, last_position, last_played "
+        "FROM media_items WHERE kind = 'video' AND dir_path = ? ORDER BY title COLLATE NOCASE ASC"
+    ));
+    q.addBindValue(dirPath);
+    if (q.exec()) {
+        while (q.next()) list.append(rowToMediaMap(q));
+    }
+    return list;
+}
+
+QVariantList MediaLibrary::getTracksForAlbum(const QString &album) const
+{
+    QVariantList list;
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral(
+        "SELECT path, title, file_name, dir_path, kind, artist, album, genre, "
+        "       duration, width, height, file_size, last_position, last_played "
+        "FROM media_items WHERE kind = 'music' AND COALESCE(NULLIF(album,''), 'Unknown album') = ? "
+        "ORDER BY file_name COLLATE NOCASE ASC"
+    ));
+    q.addBindValue(album);
+    if (q.exec()) {
+        while (q.next()) list.append(rowToMediaMap(q));
+    }
+    return list;
+}
+
+QVariantList MediaLibrary::getTracksForArtist(const QString &artist) const
+{
+    QVariantList list;
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral(
+        "SELECT path, title, file_name, dir_path, kind, artist, album, genre, "
+        "       duration, width, height, file_size, last_position, last_played "
+        "FROM media_items WHERE kind = 'music' AND COALESCE(NULLIF(artist,''), 'Unknown artist') = ? "
+        "ORDER BY album COLLATE NOCASE ASC, title COLLATE NOCASE ASC"
+    ));
+    q.addBindValue(artist);
+    if (q.exec()) {
+        while (q.next()) list.append(rowToMediaMap(q));
+    }
+    return list;
+}
+
+QStringList MediaLibrary::allMusicPaths() const
+{
+    QStringList paths;
+    paths.reserve(m_musicTracks.size());
+    for (const QVariant &v : m_musicTracks) {
+        paths.append(v.toMap().value(QStringLiteral("path")).toString());
+    }
+    return paths;
+}
+
+void MediaLibrary::reloadAllModels()
+{
+    if (!m_db.isOpen()) return;
+
+    const QString like = QStringLiteral("%") + m_searchQuery.trimmed() + QStringLiteral("%");
+    const bool hasFilter = !m_searchQuery.trimmed().isEmpty();
+
+    const QString baseSelect = QStringLiteral(
+        "SELECT path, title, file_name, dir_path, kind, artist, album, genre, "
+        "       duration, width, height, file_size, last_position, last_played "
+        "FROM media_items ");
+
+    // 1. Continue Watching
+    m_continueWatching.clear();
+    {
+        QSqlQuery q(m_db);
+        q.prepare(baseSelect + QStringLiteral(
+            "WHERE last_played > 0 AND last_position > 2 "
+            "  AND (duration <= 0 OR last_position < duration * 0.96) "
+            "  AND (? = 0 OR title LIKE ? OR file_name LIKE ?) "
+            "ORDER BY last_played DESC LIMIT 12"));
+        q.addBindValue(hasFilter ? 1 : 0);
+        q.addBindValue(like);
+        q.addBindValue(like);
+        if (q.exec()) {
+            while (q.next()) m_continueWatching.append(rowToMediaMap(q));
+        }
+    }
+
+    // 2. Recent items
+    m_recentItems.clear();
+    {
+        QSqlQuery q(m_db);
+        q.prepare(baseSelect + QStringLiteral(
+            "WHERE (? = 0 OR title LIKE ? OR file_name LIKE ? OR artist LIKE ? OR album LIKE ?) "
+            "ORDER BY last_played DESC, added_at DESC LIMIT 20"));
+        q.addBindValue(hasFilter ? 1 : 0);
+        q.addBindValue(like);
+        q.addBindValue(like);
+        q.addBindValue(like);
+        q.addBindValue(like);
+        if (q.exec()) {
+            while (q.next()) m_recentItems.append(rowToMediaMap(q));
+        }
+    }
+
+    // 3. Videos
+    m_videoItems.clear();
+    {
+        QString order = QStringLiteral("title COLLATE NOCASE ASC");
+        if (m_videoSort == QStringLiteral("recent")) order = QStringLiteral("mtime DESC");
+        else if (m_videoSort == QStringLiteral("duration")) order = QStringLiteral("duration DESC");
+
+        QSqlQuery q(m_db);
+        q.prepare(baseSelect + QStringLiteral(
+            "WHERE kind = 'video' AND (? = 0 OR title LIKE ? OR file_name LIKE ?) "
+            "ORDER BY ") + order);
+        q.addBindValue(hasFilter ? 1 : 0);
+        q.addBindValue(like);
+        q.addBindValue(like);
+        if (q.exec()) {
+            while (q.next()) m_videoItems.append(rowToMediaMap(q));
+        }
+    }
+
+    // 4. Video folders (grouped by directory)
+    m_videoFolders.clear();
+    {
+        QSqlQuery q(m_db);
+        q.prepare(QStringLiteral(
+            "SELECT dir_path, COUNT(*), MIN(path) FROM media_items "
+            "WHERE kind = 'video' AND (? = 0 OR dir_path LIKE ? OR title LIKE ?) "
+            "GROUP BY dir_path ORDER BY dir_path COLLATE NOCASE ASC"));
+        q.addBindValue(hasFilter ? 1 : 0);
+        q.addBindValue(like);
+        q.addBindValue(like);
+        if (q.exec()) {
+            while (q.next()) {
+                const QString dir = q.value(0).toString();
+                m_videoFolders.append(QVariantMap{
+                    {QStringLiteral("dirPath"), dir},
+                    {QStringLiteral("name"), QFileInfo(dir).fileName().isEmpty() ? dir : QFileInfo(dir).fileName()},
+                    {QStringLiteral("count"), q.value(1).toInt()},
+                    {QStringLiteral("samplePath"), q.value(2).toString()},
+                    {QStringLiteral("thumbUrl"), thumbUrl(q.value(2).toString())},
+                });
+            }
+        }
+    }
+
+    // 5. Music tracks
+    m_musicTracks.clear();
+    {
+        QString order = QStringLiteral("title COLLATE NOCASE ASC");
+        if (m_musicSort == QStringLiteral("artist")) order = QStringLiteral("artist COLLATE NOCASE ASC, title COLLATE NOCASE ASC");
+        else if (m_musicSort == QStringLiteral("album")) order = QStringLiteral("album COLLATE NOCASE ASC, title COLLATE NOCASE ASC");
+        else if (m_musicSort == QStringLiteral("duration")) order = QStringLiteral("duration DESC");
+
+        QSqlQuery q(m_db);
+        q.prepare(baseSelect + QStringLiteral(
+            "WHERE kind = 'music' AND (? = 0 OR title LIKE ? OR artist LIKE ? OR album LIKE ?) "
+            "ORDER BY ") + order);
+        q.addBindValue(hasFilter ? 1 : 0);
+        q.addBindValue(like);
+        q.addBindValue(like);
+        q.addBindValue(like);
+        if (q.exec()) {
+            while (q.next()) m_musicTracks.append(rowToMediaMap(q));
+        }
+    }
+
+    // 6. Music albums
+    m_musicAlbums.clear();
+    {
+        QSqlQuery q(m_db);
+        q.prepare(QStringLiteral(
+            "SELECT COALESCE(NULLIF(album,''), 'Unknown album') AS alb, "
+            "       COALESCE(NULLIF(artist,''), 'Unknown artist') AS art, "
+            "       COUNT(*), MIN(path) "
+            "FROM media_items "
+            "WHERE kind = 'music' AND (? = 0 OR album LIKE ? OR artist LIKE ? OR title LIKE ?) "
+            "GROUP BY alb ORDER BY alb COLLATE NOCASE ASC"));
+        q.addBindValue(hasFilter ? 1 : 0);
+        q.addBindValue(like);
+        q.addBindValue(like);
+        q.addBindValue(like);
+        if (q.exec()) {
+            while (q.next()) {
+                const QString alb = q.value(0).toString();
+                const QString sample = q.value(3).toString();
+                m_musicAlbums.append(QVariantMap{
+                    {QStringLiteral("album"), alb},
+                    {QStringLiteral("artist"), q.value(1).toString()},
+                    {QStringLiteral("trackCount"), q.value(2).toInt()},
+                    {QStringLiteral("samplePath"), sample},
+                    {QStringLiteral("thumbUrl"), thumbUrl(sample)},
+                    {QStringLiteral("letter"), alb.isEmpty() ? QStringLiteral("#") : alb.left(1).toUpper()},
+                });
+            }
+        }
+    }
+
+    // 7. Music artists
+    m_musicArtists.clear();
+    {
+        QSqlQuery q(m_db);
+        q.prepare(QStringLiteral(
+            "SELECT COALESCE(NULLIF(artist,''), 'Unknown artist') AS art, "
+            "       COUNT(*), COUNT(DISTINCT COALESCE(NULLIF(album,''), 'Unknown album')), MIN(path) "
+            "FROM media_items "
+            "WHERE kind = 'music' AND (? = 0 OR artist LIKE ? OR title LIKE ?) "
+            "GROUP BY art ORDER BY art COLLATE NOCASE ASC"));
+        q.addBindValue(hasFilter ? 1 : 0);
+        q.addBindValue(like);
+        q.addBindValue(like);
+        if (q.exec()) {
+            while (q.next()) {
+                const QString sample = q.value(3).toString();
+                m_musicArtists.append(QVariantMap{
+                    {QStringLiteral("artist"), q.value(0).toString()},
+                    {QStringLiteral("trackCount"), q.value(1).toInt()},
+                    {QStringLiteral("albumCount"), q.value(2).toInt()},
+                    {QStringLiteral("thumbUrl"), thumbUrl(sample)},
+                });
+            }
+        }
+    }
+
+    emit libraryChanged();
+}
+
+void MediaLibrary::reloadFoldersModel()
+{
+    m_libraryFolders.clear();
+    QSqlQuery q(m_db);
+    q.exec(QStringLiteral("SELECT id, path, kind FROM folders ORDER BY kind ASC, path ASC"));
+    while (q.next()) {
+        m_libraryFolders.append(QVariantMap{
+            {QStringLiteral("id"), q.value(0).toInt()},
+            {QStringLiteral("path"), q.value(1).toString()},
+            {QStringLiteral("kind"), q.value(2).toString()},
+        });
+    }
+    emit foldersChanged();
+}
+
+void MediaLibrary::reloadPlaylistsModel()
+{
+    m_savedPlaylists.clear();
+    QSqlQuery q(m_db);
+    q.exec(QStringLiteral(
+        "SELECT p.id, p.name, COUNT(e.id), MIN(e.path) "
+        "FROM playlists p LEFT JOIN playlist_entries e ON p.id = e.playlist_id "
+        "GROUP BY p.id ORDER BY p.created_at DESC"));
+    while (q.next()) {
+        const QString sample = q.value(3).toString();
+        m_savedPlaylists.append(QVariantMap{
+            {QStringLiteral("id"), q.value(0).toInt()},
+            {QStringLiteral("name"), q.value(1).toString()},
+            {QStringLiteral("count"), q.value(2).toInt()},
+            {QStringLiteral("thumbUrl"), sample.isEmpty() ? QString() : thumbUrl(sample)},
+        });
+    }
+    emit playlistsChanged();
+}
+
+void MediaLibrary::reloadNetworkModel()
+{
+    m_networkHistory.clear();
+    QSqlQuery q(m_db);
+    q.exec(QStringLiteral("SELECT url, title, last_played FROM network_history ORDER BY last_played DESC LIMIT 30"));
+    while (q.next()) {
+        m_networkHistory.append(QVariantMap{
+            {QStringLiteral("url"), q.value(0).toString()},
+            {QStringLiteral("title"), q.value(1).toString()},
+            {QStringLiteral("lastPlayed"), q.value(2).toLongLong()},
+        });
+    }
+    emit networkHistoryChanged();
+}
+
+QString MediaLibrary::thumbUrl(const QString &path)
+{
+    if (path.isEmpty() || (path.contains(QStringLiteral("://")) && !path.startsWith(QStringLiteral("file://")))) {
+        return {};
+    }
+    return QStringLiteral("image://thumb/") + QString::fromLatin1(QUrl::toPercentEncoding(normalizeLocalPath(path)));
+}
+
+QString MediaLibrary::previewUrl(const QString &path, int seconds)
+{
+    if (path.isEmpty() || (path.contains(QStringLiteral("://")) && !path.startsWith(QStringLiteral("file://")))) {
+        return {};
+    }
+    return QStringLiteral("image://preview/%1/%2")
+        .arg(qMax(0, seconds))
+        .arg(QString::fromLatin1(QUrl::toPercentEncoding(normalizeLocalPath(path))));
+}
+
+bool MediaLibrary::isVideoFile(const QString &path)
+{
+    return kVideoExts.contains(QFileInfo(path).suffix().toLower());
+}
+
+bool MediaLibrary::isAudioFile(const QString &path)
+{
+    return kAudioExts.contains(QFileInfo(path).suffix().toLower());
+}

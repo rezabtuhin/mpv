@@ -1,0 +1,133 @@
+#pragma once
+
+#include <QObject>
+#include <QString>
+#include <QStringList>
+#include <QVariantList>
+#include <QVariantMap>
+#include <QSqlDatabase>
+#include <atomic>
+
+class MediaLibrary : public QObject {
+    Q_OBJECT
+
+    Q_PROPERTY(bool scanning READ scanning NOTIFY scanningChanged)
+    Q_PROPERTY(QString searchQuery READ searchQuery WRITE setSearchQuery NOTIFY searchQueryChanged)
+    Q_PROPERTY(QString videoSort READ videoSort WRITE setVideoSort NOTIFY libraryChanged)
+    Q_PROPERTY(QString musicSort READ musicSort WRITE setMusicSort NOTIFY libraryChanged)
+
+    Q_PROPERTY(QVariantList continueWatching READ continueWatching NOTIFY libraryChanged)
+    Q_PROPERTY(QVariantList recentItems READ recentItems NOTIFY libraryChanged)
+    Q_PROPERTY(QVariantList videoFolders READ videoFolders NOTIFY libraryChanged)
+    Q_PROPERTY(QVariantList videoItems READ videoItems NOTIFY libraryChanged)
+    Q_PROPERTY(QVariantList musicTracks READ musicTracks NOTIFY libraryChanged)
+    Q_PROPERTY(QVariantList musicAlbums READ musicAlbums NOTIFY libraryChanged)
+    Q_PROPERTY(QVariantList musicArtists READ musicArtists NOTIFY libraryChanged)
+    Q_PROPERTY(QVariantList savedPlaylists READ savedPlaylists NOTIFY playlistsChanged)
+    Q_PROPERTY(QVariantList networkHistory READ networkHistory NOTIFY networkHistoryChanged)
+    Q_PROPERTY(QVariantList libraryFolders READ libraryFolders NOTIFY foldersChanged)
+
+public:
+    explicit MediaLibrary(QObject *parent = nullptr);
+    ~MediaLibrary() override;
+
+    bool scanning() const { return m_scanning.load(); }
+    QString searchQuery() const { return m_searchQuery; }
+    void setSearchQuery(const QString &q);
+
+    QString videoSort() const { return m_videoSort; }
+    void setVideoSort(const QString &sort);
+
+    QString musicSort() const { return m_musicSort; }
+    void setMusicSort(const QString &sort);
+
+    QVariantList continueWatching() const { return m_continueWatching; }
+    QVariantList recentItems() const { return m_recentItems; }
+    QVariantList videoFolders() const { return m_videoFolders; }
+    QVariantList videoItems() const { return m_videoItems; }
+    QVariantList musicTracks() const { return m_musicTracks; }
+    QVariantList musicAlbums() const { return m_musicAlbums; }
+    QVariantList musicArtists() const { return m_musicArtists; }
+    QVariantList savedPlaylists() const { return m_savedPlaylists; }
+    QVariantList networkHistory() const { return m_networkHistory; }
+    QVariantList libraryFolders() const { return m_libraryFolders; }
+
+    Q_INVOKABLE void addFolder(const QString &path, const QString &kind);
+    Q_INVOKABLE void removeFolder(const QString &path);
+    Q_INVOKABLE void rescan();
+
+    Q_INVOKABLE void recordProgress(const QString &path, const QString &title,
+                                    double position, double duration, bool isVideo);
+    Q_INVOKABLE double savedPositionFor(const QString &path) const;
+    Q_INVOKABLE void removeFromRecent(const QString &path);
+    Q_INVOKABLE void clearHistory();
+
+    Q_INVOKABLE void recordNetworkStream(const QString &url, const QString &title = QString());
+    Q_INVOKABLE void removeNetworkStream(const QString &url);
+
+    Q_INVOKABLE int createPlaylist(const QString &name);
+    Q_INVOKABLE void deletePlaylist(int playlistId);
+    Q_INVOKABLE void addToPlaylist(int playlistId, const QString &path, const QString &title);
+    Q_INVOKABLE void removeFromPlaylist(int entryId);
+    Q_INVOKABLE QVariantList getPlaylistEntries(int playlistId) const;
+    Q_INVOKABLE int importM3uPlaylist(const QString &filePath);
+
+    Q_INVOKABLE QVariantList getVideosInFolder(const QString &dirPath) const;
+    Q_INVOKABLE QVariantList getTracksForAlbum(const QString &album) const;
+    Q_INVOKABLE QVariantList getTracksForArtist(const QString &artist) const;
+    Q_INVOKABLE QStringList allMusicPaths() const;
+
+    Q_INVOKABLE static QString thumbUrl(const QString &path);
+    Q_INVOKABLE static QString previewUrl(const QString &path, int seconds);
+    Q_INVOKABLE static bool isVideoFile(const QString &path);
+    Q_INVOKABLE static bool isAudioFile(const QString &path);
+
+signals:
+    void scanningChanged();
+    void searchQueryChanged();
+    void libraryChanged();
+    void playlistsChanged();
+    void networkHistoryChanged();
+    void foldersChanged();
+
+private:
+    bool initDatabase();
+    void seedDefaultFolders();
+    void reloadAllModels();
+    void reloadFoldersModel();
+    void reloadPlaylistsModel();
+    void reloadNetworkModel();
+
+    struct ProbeResult {
+        QString path;
+        QString title;
+        QString artist;
+        QString album;
+        QString genre;
+        double duration = 0.0;
+        int width = 0;
+        int height = 0;
+    };
+    static ProbeResult probeFileMetadata(const QString &path);
+    static QString cleanTitleFromFilename(const QString &fileName);
+
+    QString m_dbPath;
+    QSqlDatabase m_db;
+    std::atomic<bool> m_scanning{false};
+    std::atomic<bool> m_cancelScan{false};
+
+    QString m_searchQuery;
+    QString m_videoSort = QStringLiteral("title");
+    QString m_musicSort = QStringLiteral("title");
+
+    QVariantList m_continueWatching;
+    QVariantList m_recentItems;
+    QVariantList m_videoFolders;
+    QVariantList m_videoItems;
+    QVariantList m_musicTracks;
+    QVariantList m_musicAlbums;
+    QVariantList m_musicArtists;
+    QVariantList m_savedPlaylists;
+    QVariantList m_networkHistory;
+    QVariantList m_libraryFolders;
+};

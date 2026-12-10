@@ -1,0 +1,351 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import "../components"
+
+SmoothScrollView {
+    id: root
+    contentWidth: width
+    contentHeight: mainCol.implicitHeight + 56
+
+    signal addFolderRequested(string kind)
+
+    ColumnLayout {
+        id: mainCol
+        width: Math.min(820, root.width - Theme.pagePadding * 2)
+        x: Theme.pagePadding
+        y: 22
+        spacing: 24
+
+        RowLayout {
+            Layout.fillWidth: true
+            Text {
+                text: "Settings"
+                color: Theme.ink
+                font.family: Theme.fontDisplay
+                font.pixelSize: 28
+                font.weight: Font.Bold
+                Layout.fillWidth: true
+            }
+            Text {
+                text: mpv.mpvVersion
+                color: Theme.muted
+                font.family: Theme.fontBody
+                font.pixelSize: 13
+            }
+        }
+
+        // 1. Playback & Experience
+        SettingsCard {
+            heading: "Playback"
+
+            ToggleRow {
+                title: "Resume playback"
+                description: "Automatically continue videos from where you left off."
+                checked: appSettings.resumePlayback
+                onToggled: (v) => appSettings.resumePlayback = v
+            }
+
+            ToggleRow {
+                title: "Open theater on play"
+                description: "Switch to full-window cinema view when starting a video."
+                checked: appSettings.autoOpenTheater
+                onToggled: (v) => appSettings.autoOpenTheater = v
+            }
+        }
+
+        // 2. Picture & GPU Engine (exposing real libmpv power cleanly!)
+        SettingsCard {
+            heading: "Video & GPU engine"
+
+            ChoiceRow {
+                title: "Quality profile"
+                description: "Selects mpv scaling, antiringing, and HDR processing presets."
+                currentValue: appSettings.qualityProfile
+                choices: [
+                    { value: "high-quality", label: "High quality" },
+                    { value: "default", label: "Balanced" },
+                    { value: "fast", label: "Fast" },
+                    { value: "low-latency", label: "Low latency" }
+                ]
+                onSelected: (v) => appSettings.qualityProfile = v
+            }
+
+            ChoiceRow {
+                title: "Hardware decoding"
+                description: "Offload H.264/HEVC/AV1/VP9 decoding to your GPU (VA-API, NVDEC, Vulkan)."
+                currentValue: appSettings.hwdec
+                choices: [
+                    { value: "auto-safe", label: "Auto (safe)" },
+                    { value: "auto-copy", label: "Auto (copy-back)" },
+                    { value: "vaapi", label: "VA-API" },
+                    { value: "no", label: "Software" }
+                ]
+                onSelected: (v) => appSettings.hwdec = v
+            }
+
+            ChoiceRow {
+                title: "HDR tone mapping"
+                description: "Maps HDR10, HLG, and Dolby Vision content to your display."
+                currentValue: appSettings.toneMapping
+                choices: [
+                    { value: "auto", label: "Auto" },
+                    { value: "spline", label: "Spline" },
+                    { value: "bt.2390", label: "BT.2390" },
+                    { value: "reinhard", label: "Reinhard" },
+                    { value: "clip", label: "Clip" }
+                ]
+                onSelected: (v) => appSettings.toneMapping = v
+            }
+
+            ToggleRow {
+                title: "Debanding filter"
+                description: "Smooths color banding artifacts in compressed 8-bit videos."
+                checked: appSettings.deband
+                onToggled: (v) => appSettings.deband = v
+            }
+        }
+
+        // 3. Audio & Subtitles
+        SettingsCard {
+            heading: "Audio & Subtitles"
+
+            ToggleRow {
+                title: "Preserve audio pitch"
+                description: "Keep voices natural when changing playback speed (scaletempo2)."
+                checked: appSettings.pitchCorrection
+                onToggled: (v) => appSettings.pitchCorrection = v
+            }
+
+            ChoiceRow {
+                title: "ReplayGain loudness normalization"
+                description: "Normalize volume levels across music tracks or albums."
+                currentValue: appSettings.replayGain
+                choices: [
+                    { value: "no", label: "Off" },
+                    { value: "track", label: "Track" },
+                    { value: "album", label: "Album" }
+                ]
+                onSelected: (v) => appSettings.replayGain = v
+            }
+
+            ToggleRow {
+                title: "Hide hearing-impaired (SDH) cues"
+                description: "Automatically strip speaker tags and sound descriptions like [music playing]."
+                checked: appSettings.filterSdh
+                onToggled: (v) => appSettings.filterSdh = v
+            }
+
+            ChoiceRow {
+                title: "Online stream max resolution (yt-dlp)"
+                description: "Preferred quality ceiling when streaming web URLs."
+                currentValue: appSettings.ytdlMaxRes
+                choices: [
+                    { value: "best", label: "Best available" },
+                    { value: "1080", label: "1080p" },
+                    { value: "720", label: "720p" }
+                ]
+                onSelected: (v) => appSettings.ytdlMaxRes = v
+            }
+        }
+
+        // 4. Library Folders
+        SettingsCard {
+            heading: "Library folders"
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                SmallBtn { label: "Add video folder"; onClicked: root.addFolderRequested("video") }
+                SmallBtn { label: "Add music folder"; onClicked: root.addFolderRequested("music") }
+                SmallBtn { label: mediaLib.scanning ? "Scanning..." : "Rescan now"; onClicked: mediaLib.rescan() }
+                Item { Layout.fillWidth: true }
+                SmallBtn { label: "Clear watch history"; onClicked: mediaLib.clearHistory() }
+            }
+
+            Repeater {
+                model: mediaLib.libraryFolders
+                delegate: Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 42
+                    radius: Theme.radiusControl
+                    color: Theme.canvas
+                    border.width: 1; border.color: Theme.hairline
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12; anchors.rightMargin: 10
+                        spacing: 10
+
+                        IconGlyph {
+                            name: modelData.kind === "music" ? "music" : "videos"
+                            width: 15; height: 15; color: Theme.muted
+                        }
+                        Text {
+                            text: modelData.path
+                            color: Theme.inkSoft
+                            font.family: Theme.fontBody
+                            font.pixelSize: 13
+                            elide: Text.ElideMiddle
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: modelData.kind === "music" ? "Music" : "Videos"
+                            color: Theme.muted
+                            font.family: Theme.fontBody
+                            font.pixelSize: 12
+                        }
+                        Rectangle {
+                            Layout.preferredWidth: 26; Layout.preferredHeight: 26; radius: Theme.radiusControl
+                            color: rfArea.containsMouse ? Theme.panelActive : "transparent"
+                            IconGlyph { anchors.centerIn: parent; name: "close"; width: 11; height: 11; color: Theme.muted }
+                            MouseArea {
+                                id: rfArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: mediaLib.removeFolder(modelData.path)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    component SettingsCard: Rectangle {
+        property string heading: ""
+        default property alias body: innerCol.data
+
+        Layout.fillWidth: true
+        Layout.preferredHeight: cardCol.implicitHeight + 36
+        radius: Theme.radiusHero
+        color: Theme.panel
+        border.width: 1
+        border.color: Theme.hairline
+
+        ColumnLayout {
+            id: cardCol
+            anchors.fill: parent
+            anchors.margins: 18
+            spacing: 14
+
+            Text {
+                text: parent.parent.heading
+                color: Theme.ink
+                font.family: Theme.fontDisplay
+                font.pixelSize: 17
+                font.weight: Font.DemiBold
+            }
+
+            ColumnLayout {
+                id: innerCol
+                Layout.fillWidth: true
+                spacing: 14
+            }
+        }
+    }
+
+    component ToggleRow: RowLayout {
+        property string title: ""
+        property string description: ""
+        property bool checked: false
+        signal toggled(bool value)
+
+        Layout.fillWidth: true
+        spacing: 16
+
+        Column {
+            Layout.fillWidth: true
+            spacing: 2
+            Text { text: parent.parent.title; color: Theme.ink; font.family: Theme.fontBody; font.pixelSize: 14; font.weight: Font.Medium }
+            Text { text: parent.parent.description; color: Theme.muted; font.family: Theme.fontBody; font.pixelSize: 12; wrapMode: Text.WordWrap; width: parent.width }
+        }
+
+        Rectangle {
+            Layout.preferredWidth: 42
+            Layout.preferredHeight: 24
+            radius: 12
+            color: parent.checked ? Theme.accent : Theme.panelActive
+            border.width: 1
+            border.color: parent.checked ? Theme.accent : Theme.hairlineStrong
+            Behavior on color { ColorAnimation { duration: 120 } }
+
+            Rectangle {
+                width: 18; height: 18; radius: 9
+                color: "#FFFFFF"
+                anchors.verticalCenter: parent.verticalCenter
+                x: parent.parent.checked ? parent.width - width - 3 : 3
+                Behavior on x { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: parent.parent.toggled(!parent.parent.checked)
+            }
+        }
+    }
+
+    component ChoiceRow: ColumnLayout {
+        property string title: ""
+        property string description: ""
+        property string currentValue: ""
+        property var choices: []
+        signal selected(string value)
+
+        Layout.fillWidth: true
+        spacing: 8
+
+        Column {
+            Layout.fillWidth: true
+            spacing: 2
+            Text { text: parent.parent.title; color: Theme.ink; font.family: Theme.fontBody; font.pixelSize: 14; font.weight: Font.Medium }
+            Text { text: parent.parent.description; color: Theme.muted; font.family: Theme.fontBody; font.pixelSize: 12; wrapMode: Text.WordWrap; width: parent.width }
+        }
+
+        Flow {
+            Layout.fillWidth: true
+            spacing: 8
+            Repeater {
+                model: parent.parent.choices
+                delegate: Rectangle {
+                    readonly property bool isSel: parent.parent.currentValue === modelData.value
+                    width: chLbl.implicitWidth + 20
+                    height: 32
+                    radius: Theme.radiusControl
+                    color: isSel ? Theme.accentMuted : (chOptArea.containsMouse ? Theme.panelHover : Theme.canvas)
+                    border.width: 1
+                    border.color: isSel ? Theme.accent : Theme.hairline
+
+                    Text {
+                        id: chLbl
+                        anchors.centerIn: parent
+                        text: modelData.label
+                        color: isSel ? Theme.ink : Theme.inkSoft
+                        font.family: Theme.fontBody
+                        font.pixelSize: 13
+                        font.weight: isSel ? Font.Medium : Font.Normal
+                    }
+                    MouseArea {
+                        id: chOptArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: parent.parent.parent.selected(modelData.value)
+                    }
+                }
+            }
+        }
+    }
+
+    component SmallBtn: Rectangle {
+        property string label: ""
+        signal clicked()
+        Layout.preferredWidth: sbLbl.implicitWidth + 20
+        Layout.preferredHeight: 32
+        radius: Theme.radiusControl
+        color: sbArea.containsMouse ? Theme.panelHover : Theme.canvas
+        border.width: 1; border.color: Theme.hairlineStrong
+        Text { id: sbLbl; anchors.centerIn: parent; text: parent.label; color: Theme.ink; font.family: Theme.fontBody; font.pixelSize: 13; font.weight: Font.Medium }
+        MouseArea { id: sbArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: parent.clicked() }
+    }
+}
