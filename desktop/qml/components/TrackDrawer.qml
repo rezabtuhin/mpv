@@ -5,6 +5,8 @@ import QtQuick.Layouts
 Rectangle {
     id: root
     property string activeTab: "tracks"
+    property bool isAudioMode: mpv.hasMedia && !mpv.hasVideo
+    readonly property string effectiveTab: isAudioMode ? "speed" : activeTab
     signal tabSelected(string tab)
     signal closeRequested()
     signal loadSubtitleClicked()
@@ -36,7 +38,7 @@ Rectangle {
 
             Text {
                 text: {
-                    switch (root.activeTab) {
+                    switch (root.effectiveTab) {
                     case "tracks": return "Audio & Subtitles"
                     case "speed": return "Speed & Sync"
                     case "chapters": return "Chapters"
@@ -68,8 +70,9 @@ Rectangle {
             }
         }
 
-        // Compact section tab bar
+        // Compact section tab bar (Video mode only; Audio mode opens Speed & Sync cleanly without video tabs)
         RowLayout {
+            visible: !root.isAudioMode
             Layout.fillWidth: true
             spacing: 4
 
@@ -124,7 +127,7 @@ Rectangle {
 
                 // === TAB 1: AUDIO & SUBTITLES ===
                 ColumnLayout {
-                    visible: root.activeTab === "tracks"
+                    visible: root.effectiveTab === "tracks"
                     Layout.fillWidth: true
                     spacing: 10
 
@@ -229,7 +232,7 @@ Rectangle {
 
                 // === TAB 2: SPEED & SYNC ===
                 ColumnLayout {
-                    visible: root.activeTab === "speed"
+                    visible: root.effectiveTab === "speed"
                     Layout.fillWidth: true
                     spacing: 12
 
@@ -304,7 +307,7 @@ Rectangle {
 
                 // === TAB 3: CHAPTERS ===
                 ColumnLayout {
-                    visible: root.activeTab === "chapters"
+                    visible: root.effectiveTab === "chapters"
                     Layout.fillWidth: true
                     spacing: 6
 
@@ -363,7 +366,7 @@ Rectangle {
 
                 // === TAB 4: UP NEXT QUEUE ===
                 ColumnLayout {
-                    visible: root.activeTab === "queue"
+                    visible: root.effectiveTab === "queue"
                     Layout.fillWidth: true
                     spacing: 6
 
@@ -426,7 +429,7 @@ Rectangle {
 
                 // === TAB 5: PICTURE & INFO ===
                 ColumnLayout {
-                    visible: root.activeTab === "video"
+                    visible: root.effectiveTab === "video"
                     Layout.fillWidth: true
                     spacing: 10
 

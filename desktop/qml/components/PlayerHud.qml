@@ -7,16 +7,28 @@ Item {
     property Window targetWindow: null
     property bool drawerOpen: false
     property string activeDrawerTab: "tracks"
+    property bool audioQueueVisible: true
     property string toastText: ""
+
+    readonly property bool isAudioMode: mpv.hasMedia && !mpv.hasVideo
+    property color seekAccent: isAudioMode ? mediaLib.paletteAccent : Theme.accent
+    Behavior on seekAccent { ColorAnimation { duration: 650; easing.type: Easing.InOutCubic } }
 
     signal backToLibrary()
     signal toggleFullscreen()
     signal openDrawer(string tab)
     signal closeDrawer()
     signal loadSubtitleRequested()
+    signal toggleAudioQueue()
 
     property bool hudVisible: true
-    readonly property bool shouldStayVisible: mpv.paused || drawerOpen || scrubArea.containsMouse || scrubArea.pressed || bottomBarHover.hovered || topBarHover.hovered
+    readonly property bool shouldStayVisible: root.isAudioMode || mpv.paused || drawerOpen || scrubArea.containsMouse || scrubArea.pressed || bottomBarHover.hovered || topBarHover.hovered
+
+    onIsAudioModeChanged: {
+        if (isAudioMode) {
+            hudVisible = true
+        }
+    }
 
     function wakeHud() {
         hudVisible = true
@@ -49,73 +61,6 @@ Item {
         onTriggered: root.toastOpacity = 0.0
     }
 
-    // Audio-only theater centerpiece (shows album art cleanly when playing music in Theater mode)
-    Item {
-        anchors.centerIn: parent
-        visible: !mpv.hasVideo && mpv.hasMedia
-        width: 300
-        height: 360
-
-        ColumnLayout {
-            anchors.centerIn: parent
-            spacing: 18
-
-            Rectangle {
-                Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: 240
-                Layout.preferredHeight: 240
-                radius: Theme.radiusHero
-                color: Theme.panel
-                border.width: 1
-                border.color: Theme.hairlineStrong
-                clip: true
-
-                Image {
-                    id: audioCover
-                    anchors.fill: parent
-                    source: mediaLib.thumbUrl(mpv.currentPath)
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                }
-                IconGlyph {
-                    anchors.centerIn: parent
-                    visible: audioCover.status !== Image.Ready
-                    name: "music"
-                    width: 64
-                    height: 64
-                    color: Theme.subtle
-                }
-            }
-
-            Column {
-                Layout.alignment: Qt.AlignHCenter
-                width: 320
-                spacing: 4
-
-                Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    text: mpv.mediaTitle || "Now playing"
-                    color: Theme.ink
-                    font.family: Theme.fontDisplay
-                    font.pixelSize: 20
-                    font.weight: Font.DemiBold
-                    elide: Text.ElideRight
-                }
-                Text {
-                    visible: mpv.artist.length > 0
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    text: mpv.artist + (mpv.album.length > 0 ? "  —  " + mpv.album : "")
-                    color: Theme.muted
-                    font.family: Theme.fontBody
-                    font.pixelSize: 14
-                    elide: Text.ElideRight
-                }
-            }
-        }
-    }
-
     // Single-click pause debounce so double-clicking for fullscreen never toggles pause
     Timer {
         id: singleClickPauseTimer
@@ -130,14 +75,17 @@ Item {
     // Full-area mouse handler for video click, double-click fullscreen, wheel volume, and HUD wake
     MouseArea {
         anchors.fill: parent
+        z: 0
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        cursorShape: root.hudVisible ? Qt.ArrowCursor : Qt.BlankCursor
+        cursorShape: (root.hudVisible || root.isAudioMode) ? Qt.ArrowCursor : Qt.BlankCursor
 
         onPositionChanged: root.wakeHud()
         onClicked: (mouse) => {
             if (mouse.button === Qt.RightButton) {
-                root.openDrawer("video")
+                if (!root.isAudioMode) {
+                    root.openDrawer("video")
+                }
                 return
             }
             if (root.drawerOpen) {
@@ -145,7 +93,9 @@ Item {
                 root.closeDrawer()
                 return
             }
-            singleClickPauseTimer.restart()
+            if (!root.isAudioMode) {
+                singleClickPauseTimer.restart()
+            }
         }
         onDoubleClicked: (mouse) => {
             if (mouse.button === Qt.LeftButton) {
@@ -160,9 +110,20 @@ Item {
         }
     }
 
+    // Dedicated Audio Theater Canvas (animated adaptive background + left Album Art/Metadata + right Queue)
+    AudioTheaterView {
+        id: audioTheater
+        anchors.fill: parent
+        z: 2
+        visible: root.isAudioMode
+        showQueue: root.audioQueueVisible
+        drawerOpen: root.drawerOpen
+    }
+
     // Center buffering pill
     Rectangle {
         visible: mpv.pausedForCache
+        z: 15
         anchors.centerIn: parent
         width: bufRow.implicitWidth + 28
         height: 40
@@ -179,7 +140,7 @@ Item {
                 width: 10
                 height: 10
                 radius: 5
-                color: Theme.accent
+                color: root.seekAccent
             }
             Text {
                 text: "Buffering " + mpv.cacheBuffering + "%"
@@ -193,6 +154,7 @@ Item {
 
     // Center feedback toast
     Rectangle {
+        z: 15
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
         anchors.topMargin: 76
@@ -220,12 +182,13 @@ Item {
     // TOP SCRIM & HEADER BAR
     Item {
         id: topOverlay
+        z: 10
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.rightMargin: root.drawerOpen ? 356 : 0
         anchors.top: parent.top
         height: 92
-        opacity: root.hudVisible ? 1.0 : 0.0
+        opacity: (root.hudVisible || root.isAudioMode) ? 1.0 : 0.0
         visible: opacity > 0.01
         Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
         Behavior on anchors.rightMargin { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
@@ -234,6 +197,7 @@ Item {
 
         Rectangle {
             anchors.fill: parent
+            visible: !root.isAudioMode
             gradient: Gradient {
                 GradientStop { position: 0.0; color: Theme.scrimDark }
                 GradientStop { position: 0.65; color: Theme.scrimMid }
@@ -308,8 +272,9 @@ Item {
                 }
             }
 
-            // Video title only (clean single line, synced vertically with down-arrow)
+            // Video title only (clean single line, synced vertically with down-arrow; hidden in Audio mode where title sits under Album Art)
             Text {
+                visible: !root.isAudioMode
                 Layout.alignment: Qt.AlignVCenter
                 Layout.fillWidth: true
                 text: mpv.mediaTitle || "Rez Player"
@@ -318,6 +283,11 @@ Item {
                 font.pixelSize: 16
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
+            }
+
+            Item {
+                visible: root.isAudioMode
+                Layout.fillWidth: true
             }
 
             // Window controls (shown in windowed Theater mode, crisp geometry + circular rounded hover)
@@ -369,12 +339,13 @@ Item {
     // BOTTOM SCRIM & NETFLIX-STYLE CONTROLS
     Item {
         id: bottomOverlay
+        z: 10
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.rightMargin: root.drawerOpen ? 356 : 0
         anchors.bottom: parent.bottom
         height: 164
-        opacity: root.hudVisible ? 1.0 : 0.0
+        opacity: (root.hudVisible || root.isAudioMode) ? 1.0 : 0.0
         visible: opacity > 0.01
         Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
         Behavior on anchors.rightMargin { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
@@ -383,6 +354,7 @@ Item {
 
         Rectangle {
             anchors.fill: parent
+            opacity: root.isAudioMode ? 0.42 : 1.0
             gradient: Gradient {
                 GradientStop { position: 0.0; color: Theme.scrimTransparent }
                 GradientStop { position: 0.45; color: Theme.scrimMid }
@@ -494,13 +466,13 @@ Item {
                         width: parent.width * scrubberContainer.hoverFraction
                     }
 
-                    // Active playback fill (Theater Vermilion)
+                    // Active playback fill (Theater Vermilion in Video mode; adaptive Album Art color in Audio mode)
                     Rectangle {
                         anchors.left: parent.left
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
                         radius: parent.radius
-                        color: Theme.accent
+                        color: root.seekAccent
                         width: mpv.duration > 0
                             ? parent.width * Math.min(1.0, Math.max(0.0, mpv.position / mpv.duration))
                             : 0
@@ -528,7 +500,7 @@ Item {
                     radius: width / 2
                     color: "#FFFFFF"
                     border.width: 2
-                    border.color: Theme.accent
+                    border.color: root.seekAccent
                     anchors.verticalCenter: parent.verticalCenter
                     x: Math.max(0, Math.min(parent.width - width,
                         (mpv.duration > 0 ? (mpv.position / mpv.duration) : 0) * parent.width - width / 2))
@@ -563,7 +535,17 @@ Item {
                 Layout.fillWidth: true
                 spacing: 8
 
-                // Play / Pause
+                // 1. Previous (Audio mode: 1. Previous, 2. Play/Pause, 3. Next)
+                HudIconBtn {
+                    visible: root.isAudioMode
+                    iconName: "prev"
+                    iconSize: 25
+                    btnSize: 44
+                    strokeWidth: 1.9
+                    onClicked: mpv.previous()
+                }
+
+                // 2. Play / Pause (Video: 1st, Audio: 2nd)
                 HudIconBtn {
                     iconName: mpv.paused ? "play" : "pause"
                     iconSize: 26
@@ -571,8 +553,20 @@ Item {
                     onClicked: mpv.togglePause()
                 }
 
-                // -10s / +10s skip buttons using custom vector icons
+                // 3. Next (Audio mode: right after Play/Pause)
+                HudIconBtn {
+                    visible: root.isAudioMode
+                    iconName: "next"
+                    iconSize: 25
+                    btnSize: 44
+                    strokeWidth: 1.9
+                    opacity: (mpv.playlistCount > 1 || mpv.loopMode === "all") ? 1.0 : 0.45
+                    onClicked: mpv.next()
+                }
+
+                // -10s / +10s skip buttons (Video mode only)
                 Rectangle {
+                    visible: !root.isAudioMode
                     Layout.preferredWidth: 44; Layout.preferredHeight: 42; radius: Theme.radiusControl
                     color: sb10Area.containsMouse ? "#26FFFFFF" : "transparent"
                     scale: sb10Area.pressed ? 0.90 : (sb10Area.containsMouse ? 1.06 : 1.0)
@@ -609,6 +603,7 @@ Item {
                     }
                 }
                 Rectangle {
+                    visible: !root.isAudioMode
                     Layout.preferredWidth: 44; Layout.preferredHeight: 42; radius: Theme.radiusControl
                     color: sf10Area.containsMouse ? "#26FFFFFF" : "transparent"
                     scale: sf10Area.pressed ? 0.90 : (sf10Area.containsMouse ? 1.06 : 1.0)
@@ -645,24 +640,30 @@ Item {
                     }
                 }
 
-                // Prev / Next in Queue
+                // Prev / Next in Queue (Video mode only when playlist > 1; Audio mode uses Prev-Play-Next order above)
                 HudIconBtn {
-                    visible: mpv.playlistCount > 1
+                    visible: !root.isAudioMode && mpv.playlistCount > 1
                     iconName: "prev"
-                    iconSize: 20
+                    iconSize: 25
+                    btnSize: 44
+                    strokeWidth: 1.9
                     onClicked: mpv.previous()
                 }
                 HudIconBtn {
-                    visible: mpv.playlistCount > 1
+                    visible: !root.isAudioMode && mpv.playlistCount > 1
                     iconName: "next"
-                    iconSize: 20
+                    iconSize: 25
+                    btnSize: 44
+                    strokeWidth: 1.9
                     onClicked: mpv.next()
                 }
 
-                // Volume mute + inline slider
+                // Volume mute + inline slider (scaled cleanly for both Audio & Video modes)
                 HudIconBtn {
                     iconName: mpv.muted || mpv.volume === 0 ? "volume-mute" : (mpv.volume < 50 ? "volume-low" : "volume")
-                    iconSize: 22
+                    iconSize: 26
+                    btnSize: 44
+                    strokeWidth: 1.85
                     onClicked: mpv.toggleMute()
                 }
 
@@ -697,10 +698,13 @@ Item {
                     }
                 }
 
-                // Tabular Timecode
+                // Tabular Timecode (falls back to probed library duration while next track opens to avoid 0:00 / 0:00 flash)
                 Text {
+                    readonly property double effectiveDuration: mpv.duration > 0
+                        ? mpv.duration
+                        : (mpv.currentPath.length > 0 ? (mediaLib.mediaInfoFor(mpv.currentPath).duration || 0) : 0)
                     Layout.leftMargin: 10
-                    text: mpv.formatTime(mpv.position) + " / " + mpv.formatTime(mpv.duration)
+                    text: mpv.formatTime(mpv.position) + " / " + mpv.formatTime(effectiveDuration)
                     color: Theme.ink
                     font.family: Theme.fontMono
                     font.pixelSize: 15
@@ -709,31 +713,77 @@ Item {
 
                 Item { Layout.fillWidth: true }
 
-                // Screenshot button
+                // Audio Format Badge (all-caps black on full white) + Bitrate — Audio mode only
+                Row {
+                    visible: root.isAudioMode && (mpv.audioFormat.length > 0 || mpv.audioBitrateText.length > 0)
+                    Layout.alignment: Qt.AlignVCenter
+                    spacing: 10
+
+                    Rectangle {
+                        visible: mpv.audioFormat.length > 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: audioFmtLbl.implicitWidth + 14
+                        height: 22
+                        radius: 4
+                        color: "#FFFFFF"
+
+                        Text {
+                            id: audioFmtLbl
+                            anchors.centerIn: parent
+                            text: mpv.audioFormat.toUpperCase()
+                            color: "#000000"
+                            font.family: Theme.fontBody
+                            font.pixelSize: 11
+                            font.weight: Font.Bold
+                            font.letterSpacing: 0.6
+                        }
+                    }
+
+                    Text {
+                        visible: mpv.audioBitrateText.length > 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: mpv.audioBitrateText
+                        color: "#EBFFFFFF"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 14
+                        font.weight: Font.Medium
+                    }
+                }
+
+                Item {
+                    visible: root.isAudioMode
+                    Layout.fillWidth: true
+                }
+
+                // Screenshot button (Video mode only)
                 HudIconBtn {
+                    visible: !root.isAudioMode
                     iconName: "camera"
                     tooltip: "Take screenshot"
                     onClicked: mpv.takeScreenshot(true)
                 }
 
-                // Speed Pill
+                // Speed Pill (matched 42x42 box, padding & motion with Queue / Fullscreen buttons)
                 Rectangle {
-                    Layout.preferredWidth: speedLbl.implicitWidth + 20
-                    Layout.preferredHeight: 38
+                    Layout.preferredWidth: Math.max(42, speedLbl.implicitWidth + 18)
+                    Layout.preferredHeight: 42
                     radius: Theme.radiusControl
                     color: (root.drawerOpen && root.activeDrawerTab === "speed")
-                        ? Theme.accentMuted
+                        ? Qt.rgba(root.seekAccent.r, root.seekAccent.g, root.seekAccent.b, 0.24)
                         : (speedArea.containsMouse ? "#26FFFFFF" : "transparent")
                     border.width: mpv.speed !== 1.0 ? 1 : 0
-                    border.color: Theme.accent
+                    border.color: root.seekAccent
+                    scale: speedArea.pressed ? 0.90 : (speedArea.containsMouse ? 1.06 : 1.0)
+                    Behavior on color { ColorAnimation { duration: 110 } }
+                    Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: speedLbl
                         anchors.centerIn: parent
                         text: Number(mpv.speed).toFixed(mpv.speed % 1 === 0 ? 0 : 2).replace(/\.?0+$/, "") + "x"
-                        color: "#FFFFFF"
+                        color: (root.drawerOpen && root.activeDrawerTab === "speed") ? root.seekAccent : "#FFFFFF"
                         font.family: Theme.fontBody
-                        font.pixelSize: 15
+                        font.pixelSize: 16
                         font.weight: Font.DemiBold
                     }
                     MouseArea {
@@ -745,30 +795,40 @@ Item {
                     }
                 }
 
-                // Subtitles & Audio Drawer
+                // Subtitles & Audio Drawer (Video mode only)
                 HudIconBtn {
+                    visible: !root.isAudioMode
                     iconName: "subtitles"
                     active: root.drawerOpen && root.activeDrawerTab === "tracks"
                     onClicked: root.openDrawer("tracks")
                 }
 
-                // Chapters Drawer
+                // Chapters Drawer (Video mode only)
                 HudIconBtn {
-                    visible: mpv.chapters.length > 0
+                    visible: !root.isAudioMode && mpv.chapters.length > 0
                     iconName: "chapters"
                     active: root.drawerOpen && root.activeDrawerTab === "chapters"
                     onClicked: root.openDrawer("chapters")
                 }
 
-                // Up Next / Play Queue Drawer
+                // Up Next / Play Queue (Audio mode toggles right-side inline queue; Video mode opens Queue drawer)
                 HudIconBtn {
                     iconName: "queue"
-                    active: root.drawerOpen && root.activeDrawerTab === "queue"
-                    onClicked: root.openDrawer("queue")
+                    iconSize: 22
+                    active: root.isAudioMode ? root.audioQueueVisible : (root.drawerOpen && root.activeDrawerTab === "queue")
+                    accentColor: root.seekAccent
+                    onClicked: {
+                        if (root.isAudioMode) {
+                            root.toggleAudioQueue()
+                        } else {
+                            root.openDrawer("queue")
+                        }
+                    }
                 }
 
-                // Video Tools Drawer
+                // Video Tools Drawer (Video mode only)
                 HudIconBtn {
+                    visible: !root.isAudioMode
                     iconName: "sliders"
                     active: root.drawerOpen && root.activeDrawerTab === "video"
                     onClicked: root.openDrawer("video")
@@ -788,14 +848,18 @@ Item {
         property string iconName: ""
         property int iconSize: 21
         property int btnSize: 42
+        property real strokeWidth: 1.75
         property bool active: false
+        property color accentColor: Theme.accent
         property string tooltip: ""
         signal clicked()
 
         Layout.preferredWidth: btnSize
         Layout.preferredHeight: btnSize
         radius: Theme.radiusControl
-        color: active ? Theme.accentMuted : (hbArea.containsMouse ? "#26FFFFFF" : "transparent")
+        color: active
+            ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, 0.24)
+            : (hbArea.containsMouse ? "#26FFFFFF" : "transparent")
         scale: hbArea.pressed ? 0.90 : (hbArea.containsMouse ? 1.06 : 1.0)
         Behavior on color { ColorAnimation { duration: 110 } }
         Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
@@ -805,7 +869,8 @@ Item {
             name: parent.iconName
             width: parent.iconSize
             height: parent.iconSize
-            color: parent.active ? Theme.accent : "#FFFFFF"
+            strokeWidth: parent.strokeWidth
+            color: parent.active ? parent.accentColor : "#FFFFFF"
         }
 
         MouseArea {

@@ -49,6 +49,9 @@ int main(int argc, char *argv[])
     mpv.setStateLookupCallback([&library](const QString &path) {
         return library.playbackStateFor(path);
     });
+    mpv.setSessionQueueLookupCallback([&library]() {
+        return library.savedSessionQueue();
+    });
     mpv.applyEngineSettings(settings.toVariantMap());
 
     QObject::connect(&settings, &AppSettings::settingsChanged, &mpv, [&]() {
@@ -71,6 +74,8 @@ int main(int argc, char *argv[])
                      &library, &MediaLibrary::recordProgress);
     QObject::connect(&mpv, &MpvController::playbackStateUpdated,
                      &library, &MediaLibrary::savePlaybackState);
+    QObject::connect(&mpv, &MpvController::sessionQueueUpdated,
+                     &library, &MediaLibrary::saveSessionQueue);
 
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("thumb"), new ThumbnailProvider(ThumbnailProvider::CardThumb));

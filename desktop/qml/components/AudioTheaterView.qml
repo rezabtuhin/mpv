@@ -1,0 +1,648 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Effects
+import QtQuick.Layouts
+import QtQuick.Shapes
+
+Item {
+    id: root
+    property bool showQueue: true
+    property bool drawerOpen: false
+
+    // Smoothly animated adaptive palette driven by current album art
+    property color animDeep: mediaLib.paletteDeep
+    property color animPrimary: mediaLib.palettePrimary
+    property color animSecondary: mediaLib.paletteSecondary
+    property color animAccent: mediaLib.paletteAccent
+
+    Behavior on animDeep { ColorAnimation { duration: 800; easing.type: Easing.InOutCubic } }
+    Behavior on animPrimary { ColorAnimation { duration: 800; easing.type: Easing.InOutCubic } }
+    Behavior on animSecondary { ColorAnimation { duration: 800; easing.type: Easing.InOutCubic } }
+    Behavior on animAccent { ColorAnimation { duration: 650; easing.type: Easing.InOutCubic } }
+
+    readonly property var trackMeta: mpv.currentPath.length > 0 ? mediaLib.mediaInfoFor(mpv.currentPath) : ({})
+    readonly property string displayTitle: mpv.tagTitle || trackMeta.title || mpv.mediaTitle || "Now playing"
+    readonly property string displayArtist: mpv.artist || trackMeta.artist || ""
+    readonly property string displayAlbum: mpv.album || trackMeta.album || ""
+    readonly property bool animateAmbient: root.visible && !mpv.paused
+
+    property real usableWidth: Math.max(400, width - (drawerOpen ? 356 : 0))
+    readonly property real topSafe: Theme.titleBarHeight + 18
+    readonly property real bottomSafe: 146
+    readonly property real stageHeight: Math.max(260, height - topSafe - bottomSafe)
+
+    // Left column (Album Art + Title + Artist + Album) metrics matching YouTube Music / Apple Music proportions
+    readonly property real leftMarginX: Math.max(44, usableWidth * 0.055)
+    readonly property real coverSize: Math.max(
+        196,
+        Math.min(
+            436,
+            stageHeight - 114,
+            showQueue ? usableWidth * 0.36 : usableWidth * 0.44
+        )
+    )
+
+    Behavior on usableWidth { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+
+    // =========================================================================
+    // LAYER 1: ANIMATED ADAPTIVE AMBIENT MESH BACKGROUND
+    // =========================================================================
+    Item {
+        id: ambientCanvas
+        anchors.fill: parent
+        clip: true
+
+        // Deep base canvas gradient
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: root.animPrimary }
+                GradientStop { position: 0.55; color: Qt.darker(root.animPrimary, 1.35) }
+                GradientStop { position: 1.0; color: root.animDeep }
+            }
+        }
+
+        // Drifting Ambient Orb 1 — warm luminous secondary bloom
+        Shape {
+            id: orb1
+            property real cx: 0.24
+            property real cy: 0.28
+            x: ambientCanvas.width * cx - width / 2
+            y: ambientCanvas.height * cy - height / 2
+            width: Math.max(ambientCanvas.width, ambientCanvas.height) * 0.96
+            height: width
+            opacity: 0.78
+
+            SequentialAnimation on cx {
+                loops: Animation.Infinite
+                running: root.animateAmbient
+                NumberAnimation { to: 0.74; duration: 15000; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 0.24; duration: 15000; easing.type: Easing.InOutSine }
+            }
+            SequentialAnimation on cy {
+                loops: Animation.Infinite
+                running: root.animateAmbient
+                NumberAnimation { to: 0.62; duration: 11500; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 0.22; duration: 11500; easing.type: Easing.InOutSine }
+            }
+
+            ShapePath {
+                strokeWidth: 0
+                strokeColor: "transparent"
+                fillGradient: RadialGradient {
+                    centerX: orb1.width / 2
+                    centerY: orb1.height / 2
+                    centerRadius: orb1.width / 2
+                    focalX: orb1.width / 2
+                    focalY: orb1.height / 2
+                    GradientStop { position: 0.0; color: root.animSecondary }
+                    GradientStop { position: 0.48; color: Qt.rgba(root.animSecondary.r, root.animSecondary.g, root.animSecondary.b, 0.42) }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
+                PathAngleArc {
+                    centerX: orb1.width / 2
+                    centerY: orb1.height / 2
+                    radiusX: orb1.width / 2
+                    radiusY: orb1.height / 2
+                    startAngle: 0
+                    sweepAngle: 360
+                }
+            }
+        }
+
+        // Drifting Ambient Orb 2 — counter-orbiting primary richness
+        Shape {
+            id: orb2
+            property real cx: 0.78
+            property real cy: 0.68
+            x: ambientCanvas.width * cx - width / 2
+            y: ambientCanvas.height * cy - height / 2
+            width: Math.max(ambientCanvas.width, ambientCanvas.height) * 0.88
+            height: width
+            opacity: 0.68
+
+            SequentialAnimation on cx {
+                loops: Animation.Infinite
+                running: root.animateAmbient
+                NumberAnimation { to: 0.26; duration: 18500; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 0.78; duration: 18500; easing.type: Easing.InOutSine }
+            }
+            SequentialAnimation on cy {
+                loops: Animation.Infinite
+                running: root.animateAmbient
+                NumberAnimation { to: 0.24; duration: 13500; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 0.70; duration: 13500; easing.type: Easing.InOutSine }
+            }
+
+            ShapePath {
+                strokeWidth: 0
+                strokeColor: "transparent"
+                fillGradient: RadialGradient {
+                    centerX: orb2.width / 2
+                    centerY: orb2.height / 2
+                    centerRadius: orb2.width / 2
+                    focalX: orb2.width / 2
+                    focalY: orb2.height / 2
+                    GradientStop { position: 0.0; color: Qt.lighter(root.animPrimary, 1.35) }
+                    GradientStop { position: 0.50; color: Qt.rgba(root.animPrimary.r, root.animPrimary.g, root.animPrimary.b, 0.36) }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
+                PathAngleArc {
+                    centerX: orb2.width / 2
+                    centerY: orb2.height / 2
+                    radiusX: orb2.width / 2
+                    radiusY: orb2.height / 2
+                    startAngle: 0
+                    sweepAngle: 360
+                }
+            }
+        }
+
+        // Drifting Ambient Orb 3 — soft accent aura breathing behind album art
+        Shape {
+            id: orb3
+            property real cx: 0.32
+            property real cy: 0.48
+            x: ambientCanvas.width * cx - width / 2
+            y: ambientCanvas.height * cy - height / 2
+            width: Math.max(ambientCanvas.width, ambientCanvas.height) * 0.66
+            height: width
+            opacity: 0.28
+
+            SequentialAnimation on cx {
+                loops: Animation.Infinite
+                running: root.animateAmbient
+                NumberAnimation { to: 0.58; duration: 13000; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 0.28; duration: 13000; easing.type: Easing.InOutSine }
+            }
+            SequentialAnimation on cy {
+                loops: Animation.Infinite
+                running: root.animateAmbient
+                NumberAnimation { to: 0.72; duration: 16500; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 0.38; duration: 16500; easing.type: Easing.InOutSine }
+            }
+
+            ShapePath {
+                strokeWidth: 0
+                strokeColor: "transparent"
+                fillGradient: RadialGradient {
+                    centerX: orb3.width / 2
+                    centerY: orb3.height / 2
+                    centerRadius: orb3.width / 2
+                    focalX: orb3.width / 2
+                    focalY: orb3.height / 2
+                    GradientStop { position: 0.0; color: root.animAccent }
+                    GradientStop { position: 0.45; color: Qt.rgba(root.animAccent.r, root.animAccent.g, root.animAccent.b, 0.28) }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
+                PathAngleArc {
+                    centerX: orb3.width / 2
+                    centerY: orb3.height / 2
+                    radiusX: orb3.width / 2
+                    radiusY: orb3.height / 2
+                    startAngle: 0
+                    sweepAngle: 360
+                }
+            }
+        }
+
+        // Subtle dark atmospheric veil for consistent white text & HUD contrast
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#2A08090C" }
+                GradientStop { position: 0.55; color: "#1F08090C" }
+                GradientStop { position: 1.0; color: "#7808090C" }
+            }
+        }
+    }
+
+    // =========================================================================
+    // LAYER 2: LEFT ALBUM ART + TRACK NAME + ARTIST + ALBUM NAME
+    // =========================================================================
+    Column {
+        id: leftStage
+        width: root.coverSize
+        spacing: 18
+        x: root.showQueue
+            ? root.leftMarginX
+            : Math.round((root.usableWidth - width) / 2)
+        y: root.topSafe + Math.max(0, Math.round((root.stageHeight - implicitHeight) / 2))
+
+        Behavior on x { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+
+        // Hero Square Album Art with soft drop shadow (no border)
+        Item {
+            width: root.coverSize
+            height: root.coverSize
+
+            // Soft realistic drop shadow behind square cover
+            MultiEffect {
+                anchors.fill: coverSourceItem
+                source: coverSourceItem
+                shadowEnabled: true
+                shadowColor: "#8A000000"
+                shadowBlur: 0.85
+                shadowHorizontalOffset: 0
+                shadowVerticalOffset: 16
+                shadowOpacity: 0.72
+            }
+
+            Item {
+                id: coverSourceItem
+                anchors.fill: parent
+                visible: false
+                layer.enabled: true
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: "#22FFFFFF"
+                }
+
+                Image {
+                    id: heroCoverImg
+                    anchors.fill: parent
+                    source: mediaLib.thumbUrl(mpv.currentPath)
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    smooth: true
+                    mipmap: true
+                }
+
+                // Fallback vinyl/note plate when track has no embedded/folder art
+                Item {
+                    anchors.fill: parent
+                    visible: heroCoverImg.status !== Image.Ready
+
+                    Rectangle {
+                        anchors.fill: parent
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: Qt.lighter(root.animPrimary, 1.3) }
+                            GradientStop { position: 1.0; color: root.animDeep }
+                        }
+                    }
+
+                    IconGlyph {
+                        anchors.centerIn: parent
+                        name: "music"
+                        width: Math.round(root.coverSize * 0.26)
+                        height: Math.round(root.coverSize * 0.26)
+                        strokeWidth: 1.4
+                        color: "#88FFFFFF"
+                    }
+                }
+            }
+        }
+
+        // Metadata block aligned cleanly with the Album Art left edge
+        Column {
+            width: parent.width
+            spacing: 4
+
+            Text {
+                width: parent.width
+                text: root.displayTitle
+                color: "#FFFFFF"
+                font.family: Theme.fontDisplay
+                font.pixelSize: root.coverSize < 260 ? 20 : 25
+                font.weight: Font.Bold
+                elide: Text.ElideRight
+            }
+
+            Text {
+                visible: root.displayArtist.length > 0
+                width: parent.width
+                text: root.displayArtist
+                color: "#D6FFFFFF"
+                font.family: Theme.fontBody
+                font.pixelSize: root.coverSize < 260 ? 14 : 16
+                font.weight: Font.Medium
+                elide: Text.ElideRight
+            }
+
+            Text {
+                visible: root.displayAlbum.length > 0
+                width: parent.width
+                text: root.displayAlbum
+                color: "#99FFFFFF"
+                font.family: Theme.fontBody
+                font.pixelSize: root.coverSize < 260 ? 13 : 14
+                font.weight: Font.Normal
+                elide: Text.ElideRight
+            }
+        }
+    }
+
+    // =========================================================================
+    // LAYER 3: RIGHT-SIDE FROSTED QUEUE PANEL (Toggleable from bottom HUD)
+    // =========================================================================
+    Item {
+        id: queuePanel
+        readonly property real gapX: Math.max(36, root.usableWidth * 0.05)
+        readonly property real rightMarginX: Math.max(32, root.usableWidth * 0.045)
+
+        x: root.leftMarginX + root.coverSize + gapX
+        y: root.topSafe
+        width: Math.max(240, root.usableWidth - x - rightMarginX)
+        height: root.stageHeight
+
+        opacity: root.showQueue ? 1.0 : 0.0
+        visible: opacity > 0.01 && width >= 220
+        Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+
+        transform: Translate {
+            x: root.showQueue ? 0 : 24
+            Behavior on x { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 12
+
+            // Queue Header (Up next + Shuffle / Repeat pills)
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Text {
+                    text: "Up next"
+                    color: "#F5FFFFFF"
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: 16
+                    font.weight: Font.DemiBold
+                }
+
+                Text {
+                    text: mpv.playlistCount > 0
+                        ? (mpv.playlistCount === 1 ? "1 track" : (mpv.playlistCount + " tracks"))
+                        : ""
+                    color: "#99FFFFFF"
+                    font.family: Theme.fontBody
+                    font.pixelSize: 13
+                    Layout.fillWidth: true
+                }
+
+                // Shuffle toggle pill
+                Rectangle {
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
+                    radius: 16
+                    color: mpv.shuffled
+                        ? Qt.rgba(root.animAccent.r, root.animAccent.g, root.animAccent.b, 0.28)
+                        : (qShufArea.containsMouse ? "#22FFFFFF" : "transparent")
+                    border.width: mpv.shuffled ? 1 : 0
+                    border.color: root.animAccent
+                    Behavior on color { ColorAnimation { duration: 120 } }
+
+                    IconGlyph {
+                        anchors.centerIn: parent
+                        name: "shuffle"
+                        width: 15
+                        height: 15
+                        color: mpv.shuffled ? "#FFFFFF" : "#CCFFFFFF"
+                    }
+                    MouseArea {
+                        id: qShufArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: mpv.toggleShuffle()
+                    }
+                }
+
+                // Repeat toggle pill
+                Rectangle {
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
+                    radius: 16
+                    color: mpv.loopMode !== "off"
+                        ? Qt.rgba(root.animAccent.r, root.animAccent.g, root.animAccent.b, 0.28)
+                        : (qRepArea.containsMouse ? "#22FFFFFF" : "transparent")
+                    border.width: mpv.loopMode !== "off" ? 1 : 0
+                    border.color: root.animAccent
+                    Behavior on color { ColorAnimation { duration: 120 } }
+
+                    IconGlyph {
+                        anchors.centerIn: parent
+                        name: "repeat"
+                        width: 15
+                        height: 15
+                        color: mpv.loopMode !== "off" ? "#FFFFFF" : "#CCFFFFFF"
+                    }
+                    Text {
+                        visible: mpv.loopMode === "one"
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.rightMargin: 4
+                        anchors.bottomMargin: 2
+                        text: "1"
+                        color: "#FFFFFF"
+                        font.family: Theme.fontBody
+                        font.pixelSize: 9
+                        font.weight: Font.Bold
+                    }
+                    MouseArea {
+                        id: qRepArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: mpv.cycleLoopMode()
+                    }
+                }
+            }
+
+            // Subtle hairline divider
+            Rectangle {
+                Layout.fillWidth: true
+                height: 1
+                color: "#1FFFFFFF"
+            }
+
+            // Scrollable track list matching Screenshot 3
+            SmoothScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                contentWidth: width
+                contentHeight: queueCol.implicitHeight + 16
+
+                Column {
+                    id: queueCol
+                    width: parent.width - 10
+                    spacing: 4
+
+                    Repeater {
+                        model: mpv.playlistItems
+                        delegate: Rectangle {
+                            id: trackRow
+                            readonly property bool isCurrent: modelData.current === true
+                            readonly property bool matchesCurrent: isCurrent && modelData.path === mpv.currentPath
+                            readonly property var info: mediaLib.mediaInfoFor(modelData.path)
+                            readonly property string rowTitle: matchesCurrent
+                                ? root.displayTitle
+                                : (info.title && info.title.length > 0 ? info.title : modelData.title)
+                            readonly property string rowArtist: matchesCurrent
+                                ? root.displayArtist
+                                : (info.artist || "")
+                            readonly property string rowDuration: matchesCurrent && mpv.duration > 0
+                                ? mpv.formatTime(mpv.duration)
+                                : (info.durationText || "")
+
+                            width: queueCol.width
+                            height: 58
+                            radius: 10
+                            color: isCurrent
+                                ? "#26FFFFFF"
+                                : (rowArea.containsMouse ? "#16FFFFFF" : "transparent")
+                            border.width: isCurrent ? 1 : 0
+                            border.color: "#22FFFFFF"
+                            Behavior on color { ColorAnimation { duration: 120 } }
+
+                            MouseArea {
+                                id: rowArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (!trackRow.isCurrent) {
+                                        mpv.playPlaylistIndex(modelData.index)
+                                    } else {
+                                        mpv.togglePause()
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 12
+                                spacing: 12
+
+                                // 42x42 Album Art Thumbnail + live equalizer on active track
+                                Rectangle {
+                                    Layout.preferredWidth: 42
+                                    Layout.preferredHeight: 42
+                                    radius: 6
+                                    color: "#22FFFFFF"
+                                    clip: true
+
+                                    Image {
+                                        id: rowThumb
+                                        anchors.fill: parent
+                                        source: mediaLib.thumbUrl(modelData.path)
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        cache: true
+                                    }
+
+                                    IconGlyph {
+                                        anchors.centerIn: parent
+                                        visible: rowThumb.status !== Image.Ready && !modelData.current
+                                        name: "music"
+                                        width: 18
+                                        height: 18
+                                        color: "#88FFFFFF"
+                                    }
+
+                                    // Active playing equalizer bars overlay (like Screenshot 3)
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        visible: modelData.current
+                                        color: "#75000000"
+
+                                        Row {
+                                            anchors.centerIn: parent
+                                            spacing: 3
+                                            height: 16
+
+                                            Repeater {
+                                                model: [
+                                                    { lo: 5, hi: 15, dur: 420 },
+                                                    { lo: 7, hi: 16, dur: 310 },
+                                                    { lo: 4, hi: 13, dur: 490 }
+                                                ]
+                                                delegate: Rectangle {
+                                                    id: eqBar
+                                                    width: 3
+                                                    radius: 1.5
+                                                    color: "#FFFFFF"
+                                                    anchors.bottom: parent.bottom
+                                                    height: mpv.paused ? 6 : modelData.lo
+
+                                                    SequentialAnimation on height {
+                                                        loops: Animation.Infinite
+                                                        running: trackRow.isCurrent && root.visible && !mpv.paused
+                                                        NumberAnimation { to: modelData.hi; duration: modelData.dur; easing.type: Easing.InOutSine }
+                                                        NumberAnimation { to: modelData.lo; duration: modelData.dur; easing.type: Easing.InOutSine }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Track Title & Artist
+                                Column {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        width: parent.width
+                                        text: trackRow.rowTitle
+                                        color: "#FFFFFF"
+                                        font.family: Theme.fontBody
+                                        font.pixelSize: 14
+                                        font.weight: modelData.current ? Font.DemiBold : Font.Medium
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Text {
+                                        visible: trackRow.rowArtist.length > 0
+                                        width: parent.width
+                                        text: trackRow.rowArtist
+                                        color: modelData.current ? "#CCFFFFFF" : "#9EFFFFFF"
+                                        font.family: Theme.fontBody
+                                        font.pixelSize: 12
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                // Duration
+                                Text {
+                                    visible: trackRow.rowDuration.length > 0
+                                    text: trackRow.rowDuration
+                                    color: modelData.current ? "#D8FFFFFF" : "#A6FFFFFF"
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 13
+                                }
+
+                                // Subtle remove button on hover (for non-playing rows)
+                                Rectangle {
+                                    visible: !modelData.current && (rowArea.containsMouse || rmArea.containsMouse)
+                                    Layout.preferredWidth: 26
+                                    Layout.preferredHeight: 26
+                                    radius: 13
+                                    color: rmArea.containsMouse ? "#2AFFFFFF" : "transparent"
+
+                                    IconGlyph {
+                                        anchors.centerIn: parent
+                                        name: "close"
+                                        width: 12
+                                        height: 12
+                                        color: "#D8FFFFFF"
+                                    }
+                                    MouseArea {
+                                        id: rmArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: mpv.removePlaylistIndex(modelData.index)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

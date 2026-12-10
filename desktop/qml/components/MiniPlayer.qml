@@ -84,9 +84,11 @@ Rectangle {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
+                readonly property var trackMeta: mpv.currentPath.length > 0 ? mediaLib.mediaInfoFor(mpv.currentPath) : ({})
+                readonly property real effectiveDuration: mpv.duration > 0 ? mpv.duration : (trackMeta.duration || 0)
 
                 Text {
-                    text: mpv.mediaTitle || "Playing"
+                    text: mpv.tagTitle || parent.trackMeta.title || mpv.mediaTitle || "Playing"
                     color: Theme.ink
                     font.family: Theme.fontBody
                     font.pixelSize: 14
@@ -96,7 +98,7 @@ Rectangle {
                 }
 
                 Text {
-                    text: mpv.formatTime(mpv.position) + " / " + mpv.formatTime(mpv.duration)
+                    text: mpv.formatTime(mpv.position) + " / " + mpv.formatTime(parent.effectiveDuration)
                     color: Theme.muted
                     font.family: Theme.fontMono
                     font.pixelSize: 12

@@ -51,6 +51,7 @@ enum PropId : uint64_t {
     PROP_HEIGHT,
     PROP_CONTAINER_FPS,
     PROP_AUDIO_CODEC,
+    PROP_AUDIO_BITRATE,
     PROP_PAUSED_FOR_CACHE,
     PROP_CACHE_BUFFERING,
     PROP_METADATA,
@@ -178,6 +179,7 @@ MpvController::MpvController(double initialVolume, bool initialMuted, QObject *p
     mpv_observe_property(m_mpv, PROP_HEIGHT, "height", MPV_FORMAT_INT64);
     mpv_observe_property(m_mpv, PROP_CONTAINER_FPS, "container-fps", MPV_FORMAT_DOUBLE);
     mpv_observe_property(m_mpv, PROP_AUDIO_CODEC, "audio-codec-name", MPV_FORMAT_STRING);
+    mpv_observe_property(m_mpv, PROP_AUDIO_BITRATE, "audio-bitrate", MPV_FORMAT_DOUBLE);
     mpv_observe_property(m_mpv, PROP_PAUSED_FOR_CACHE, "paused-for-cache", MPV_FORMAT_FLAG);
     mpv_observe_property(m_mpv, PROP_CACHE_BUFFERING, "cache-buffering-state", MPV_FORMAT_INT64);
     mpv_observe_property(m_mpv, PROP_METADATA, "metadata", MPV_FORMAT_NODE);
@@ -210,6 +212,11 @@ MpvController::~MpvController()
 void MpvController::setStateLookupCallback(StateLookupFn fn)
 {
     m_stateLookup = std::move(fn);
+}
+
+void MpvController::setSessionQueueLookupCallback(SessionQueueLookupFn fn)
+{
+    m_sessionQueueLookup = std::move(fn);
 }
 
 void MpvController::setResumeEnabled(bool enabled)
@@ -250,16 +257,20 @@ void MpvController::processMpvEvents()
             m_fileLoaded = false;
             m_restoringFile = true;
             m_position = 0.0;
+            clearTransientMetadata();
             emit positionChanged();
             emit fileStarted(m_currentPath);
             break;
         case MPV_EVENT_FILE_LOADED:
+            mpv_set_property_string(m_mpv, "playlist-start", "auto");
             syncLoadedStateFromMpv();
             m_fileLoaded = true;
             m_restoringFile = false;
+            m_loadingQueue = false;
             emit hasMediaChanged();
             emitProgressNow();
             savePlaybackStateNow(true);
+            emitSessionQueueNow();
             break;
         case MPV_EVENT_END_FILE:
             flushPlaybackState();
@@ -391,6 +402,7 @@ void MpvController::handlePropertyChange(uint64_t propId, mpv_event_property *pr
                     flushPlaybackState();
                     m_fileLoaded = false;
                 }
+                clearTransientMetadata();
                 m_currentPath = val;
                 emit currentPathChanged();
                 emit hasMediaChanged();
@@ -400,6 +412,7 @@ void MpvController::handlePropertyChange(uint64_t propId, mpv_event_property *pr
                 flushPlaybackState();
                 m_fileLoaded = false;
             }
+            clearTransientMetadata();
             m_currentPath.clear();
             emit currentPathChanged();
             emit hasMediaChanged();
@@ -438,6 +451,9 @@ void MpvController::handlePropertyChange(uint64_t propId, mpv_event_property *pr
             if (m_playlistPos != val) {
                 m_playlistPos = val;
                 emit playlistChanged();
+                if (m_fileLoaded && !m_restoringFile && !m_loadingQueue) {
+                    emitSessionQueueNow();
+                }
             }
         } else if (prop->format == MPV_FORMAT_NONE) {
             m_playlistPos = -1;
@@ -556,6 +572,16 @@ void MpvController::handlePropertyChange(uint64_t propId, mpv_event_property *pr
         m_audioCodec = (prop->format == MPV_FORMAT_STRING)
             ? QString::fromUtf8(*static_cast<char **>(prop->data)) : QString();
         emit techInfoChanged();
+        break;
+    case PROP_AUDIO_BITRATE:
+        if (prop->format == MPV_FORMAT_DOUBLE) {
+            const double bps = *static_cast<double *>(prop->data);
+            const int kbps = bps > 500.0 ? static_cast<int>(qRound(bps / 1000.0)) : 0;
+            if (kbps > 0 && m_audioBitrateKbps != kbps) {
+                m_audioBitrateKbps = kbps;
+                emit techInfoChanged();
+            }
+        }
         break;
     case PROP_PAUSED_FOR_CACHE:
         if (prop->format == MPV_FORMAT_FLAG) {
@@ -741,6 +767,10 @@ void MpvController::updatePlaylistFromNode(const mpv_node *node)
         m_playlistItems.append(entry);
     }
     emit playlistChanged();
+    if (m_fileLoaded && !m_restoringFile && !m_loadingQueue && !m_playlistItems.isEmpty()) {
+        emitSessionQueueNow();
+        savePlaybackStateNow(false);
+    }
 }
 
 void MpvController::updateMetadataFromNode(const mpv_node *node)
@@ -750,15 +780,140 @@ void MpvController::updateMetadataFromNode(const mpv_node *node)
         for (const QString &k : keys) {
             for (auto it = meta.cbegin(); it != meta.cend(); ++it) {
                 if (it.key().compare(k, Qt::CaseInsensitive) == 0) {
-                    return it.value().toString();
+                    const QString v = it.value().toString().trimmed();
+                    if (!v.isEmpty()) return v;
                 }
             }
         }
         return {};
     };
+    m_tagTitle = findMeta({QStringLiteral("title")});
     m_artist = findMeta({QStringLiteral("artist"), QStringLiteral("album_artist"), QStringLiteral("performer")});
     m_album = findMeta({QStringLiteral("album")});
     emit metadataChanged();
+    emit mediaTitleChanged();
+}
+
+void MpvController::clearTransientMetadata()
+{
+    const bool hadMeta = !m_tagTitle.isEmpty() || !m_artist.isEmpty() || !m_album.isEmpty();
+    const bool hadTitle = !m_mediaTitle.isEmpty() || !m_filename.isEmpty();
+    const bool hadTech = !m_audioCodec.isEmpty() || m_audioBitrateKbps != 0;
+    const bool hadDur = m_duration > 0.0;
+
+    m_tagTitle.clear();
+    m_artist.clear();
+    m_album.clear();
+    m_mediaTitle.clear();
+    m_filename.clear();
+    m_audioCodec.clear();
+    m_audioBitrateKbps = 0;
+    m_duration = 0.0;
+
+    if (hadMeta) emit metadataChanged();
+    if (hadTitle || hadMeta) emit mediaTitleChanged();
+    if (hadTech) emit techInfoChanged();
+    if (hadDur) emit durationChanged();
+}
+
+QStringList MpvController::currentQueuePaths() const
+{
+    QStringList paths;
+    paths.reserve(m_playlistItems.size());
+    for (const QVariant &v : m_playlistItems) {
+        const QString p = normalizeMediaKey(v.toMap().value(QStringLiteral("path")).toString());
+        if (!p.isEmpty()) paths.append(p);
+    }
+    return paths;
+}
+
+void MpvController::emitSessionQueueNow()
+{
+    if (!m_fileLoaded || m_restoringFile || m_loadingQueue) return;
+    const QStringList paths = currentQueuePaths();
+    if (paths.isEmpty()) return;
+    emit sessionQueueUpdated(paths, m_playlistPos, m_shuffled, m_loopMode);
+}
+
+void MpvController::applyLoopModeInternal(const QString &mode)
+{
+    if (mode == QStringLiteral("all")) {
+        mpv_set_property_string(m_mpv, "loop-playlist", "inf");
+        mpv_set_property_string(m_mpv, "loop-file", "no");
+    } else if (mode == QStringLiteral("one")) {
+        mpv_set_property_string(m_mpv, "loop-playlist", "no");
+        mpv_set_property_string(m_mpv, "loop-file", "inf");
+    } else {
+        mpv_set_property_string(m_mpv, "loop-playlist", "no");
+        mpv_set_property_string(m_mpv, "loop-file", "no");
+    }
+    const QString norm = (mode == QStringLiteral("all") || mode == QStringLiteral("one")) ? mode : QStringLiteral("off");
+    if (m_loopMode != norm) {
+        m_loopMode = norm;
+        emit loopModeChanged();
+    }
+}
+
+void MpvController::loadQueueAroundIndex(const QStringList &paths, int startIndex, double startPos)
+{
+    if (paths.isEmpty()) return;
+    const int targetIdx = qBound(0, startIndex, paths.size() - 1);
+
+    m_loadingQueue = true;
+
+    // Ensure startup prepare_playlist() picks targetIdx even if called right after mpv_initialize()
+    int64_t startPosOpt = targetIdx;
+    mpv_set_property(m_mpv, "playlist-start", MPV_FORMAT_INT64, &startPosOpt);
+
+    // 1. Load the target track directly so track 0 never flashes when starting at index > 0
+    const QByteArray targetUtf8 = paths[targetIdx].toUtf8();
+    if (startPos > 1.0) {
+        const QByteArray opts = QStringLiteral("start=%1").arg(startPos, 0, 'f', 2).toUtf8();
+        const char *args[] = {"loadfile", targetUtf8.constData(), "replace", "-1", opts.constData(), nullptr};
+        if (mpv_command(m_mpv, args) < 0) {
+            const char *legacyArgs[] = {"loadfile", targetUtf8.constData(), "replace", opts.constData(), nullptr};
+            mpv_command(m_mpv, legacyArgs);
+        }
+    } else {
+        const char *args[] = {"loadfile", targetUtf8.constData(), "replace", nullptr};
+        mpv_command(m_mpv, args);
+    }
+
+    // 2. Insert tracks before targetIdx cleanly ahead of the playing entry
+    for (int i = 0; i < targetIdx; ++i) {
+        const QByteArray utf8 = paths[i].toUtf8();
+        const QByteArray idxStr = QByteArray::number(i);
+        const char *insArgs[] = {"loadfile", utf8.constData(), "insert-at", idxStr.constData(), nullptr};
+        if (mpv_command(m_mpv, insArgs) < 0) {
+            const char *appArgs[] = {"loadfile", utf8.constData(), "append", nullptr};
+            if (mpv_command(m_mpv, appArgs) >= 0) {
+                const QByteArray lastStr = QByteArray::number(i + 1);
+                const char *mvArgs[] = {"playlist-move", lastStr.constData(), idxStr.constData(), nullptr};
+                mpv_command(m_mpv, mvArgs);
+            }
+        }
+    }
+
+    // 3. Append tracks after targetIdx
+    for (int i = targetIdx + 1; i < paths.size(); ++i) {
+        const QByteArray utf8 = paths[i].toUtf8();
+        const char *appArgs[] = {"loadfile", utf8.constData(), "append", nullptr};
+        mpv_command(m_mpv, appArgs);
+    }
+
+    // Sync playlist model immediately so UI shows the full queue without waiting for async ticks
+    mpv_node plNode{};
+    if (mpv_get_property(m_mpv, "playlist", MPV_FORMAT_NODE, &plNode) >= 0) {
+        updatePlaylistFromNode(&plNode);
+        mpv_free_node_contents(&plNode);
+    }
+    int64_t posVal = targetIdx;
+    if (mpv_get_property(m_mpv, "playlist-pos", MPV_FORMAT_INT64, &posVal) >= 0) {
+        m_playlistPos = static_cast<int>(posVal);
+        emit playlistChanged();
+    }
+
+    m_loadingQueue = false;
 }
 
 void MpvController::handleOnLoadHook()
@@ -822,11 +977,12 @@ void MpvController::handleOnLoadHook()
         const double pos = m_pendingState.value(QStringLiteral("position"), 0.0).toDouble();
         const double dur = m_pendingState.value(QStringLiteral("duration"), 0.0).toDouble();
         const bool isVideo = m_pendingState.value(QStringLiteral("isVideo"), true).toBool();
-        if ((isVideo || dur >= 900.0) && dur > 10.0 && pos > 3.0 && pos < dur * 0.96) {
+        if ((isVideo || dur >= 900.0 || m_allowAudioPositionResume) && dur > 10.0 && pos > 3.0 && pos < dur * 0.96) {
             const QByteArray startStr = QByteArray::number(pos, 'f', 2);
             mpv_set_property_string(m_mpv, "file-local-options/start", startStr.constData());
         }
     }
+    m_allowAudioPositionResume = false;
 
     // Apply non-track per-file settings immediately before decoders/VO initialize
     if (m_pendingState.contains(QStringLiteral("subVisible"))) {
@@ -1029,6 +1185,23 @@ void MpvController::syncLoadedStateFromMpv()
         }
     }
 
+    if (char *fn = mpv_get_property_string(m_mpv, "filename")) {
+        m_filename = QString::fromUtf8(fn);
+        mpv_free(fn);
+        emit filenameChanged();
+    }
+    if (char *mt = mpv_get_property_string(m_mpv, "media-title")) {
+        m_mediaTitle = QString::fromUtf8(mt);
+        mpv_free(mt);
+    }
+    mpv_node metaNode{};
+    if (mpv_get_property(m_mpv, "metadata", MPV_FORMAT_NODE, &metaNode) >= 0) {
+        updateMetadataFromNode(&metaNode);
+        mpv_free_node_contents(&metaNode);
+    } else {
+        emit mediaTitleChanged();
+    }
+
     mpv_node trackNode{};
     if (mpv_get_property(m_mpv, "track-list", MPV_FORMAT_NODE, &trackNode) >= 0) {
         updateTracksFromNode(&trackNode);
@@ -1099,6 +1272,20 @@ void MpvController::syncLoadedStateFromMpv()
     m_abLoopA = (mpv_get_property(m_mpv, "ab-loop-a", MPV_FORMAT_DOUBLE, &dVal) >= 0) ? dVal : -1.0;
     m_abLoopB = (mpv_get_property(m_mpv, "ab-loop-b", MPV_FORMAT_DOUBLE, &dVal) >= 0) ? dVal : -1.0;
     emit abLoopChanged();
+
+    if (char *ac = mpv_get_property_string(m_mpv, "audio-codec-name")) {
+        m_audioCodec = QString::fromUtf8(ac);
+        mpv_free(ac);
+    }
+    if (mpv_get_property(m_mpv, "audio-bitrate", MPV_FORMAT_DOUBLE, &dVal) >= 0 && dVal > 500.0) {
+        m_audioBitrateKbps = static_cast<int>(qRound(dVal / 1000.0));
+    } else if (!m_hasVideo && m_duration > 1.0 && !m_currentPath.isEmpty() && !m_currentPath.contains(QStringLiteral("://"))) {
+        const QFileInfo fi(m_currentPath);
+        if (fi.exists() && fi.size() > 0) {
+            m_audioBitrateKbps = static_cast<int>(qRound((static_cast<double>(fi.size()) * 8.0 / m_duration) / 1000.0));
+        }
+    }
+    emit techInfoChanged();
 }
 
 QVariantMap MpvController::capturePlaybackState(bool queryLiveTime)
@@ -1164,6 +1351,9 @@ QVariantMap MpvController::capturePlaybackState(bool queryLiveTime)
         {QStringLiteral("aspectOverride"), m_aspectOverride},
         {QStringLiteral("abLoopA"), m_abLoopA},
         {QStringLiteral("abLoopB"), m_abLoopB},
+        {QStringLiteral("queuePaths"), currentQueuePaths()},
+        {QStringLiteral("loopMode"), m_loopMode},
+        {QStringLiteral("shuffled"), m_shuffled},
     };
 }
 
@@ -1178,6 +1368,7 @@ void MpvController::flushPlaybackState()
     if (!m_fileLoaded || m_restoringFile || m_currentPath.isEmpty()) return;
     const QVariantMap state = capturePlaybackState(true);
     emit playbackStateUpdated(m_currentPath, state);
+    emitSessionQueueNow();
     m_progressTimer.restart();
     if (m_duration > 1.0 && m_position > 0.5) {
         emit playbackProgress(m_currentPath, mediaTitle(), m_position, m_duration, m_hasVideo);
@@ -1196,9 +1387,47 @@ void MpvController::emitProgressNow()
 
 QString MpvController::mediaTitle() const
 {
-    if (!m_mediaTitle.isEmpty()) return m_mediaTitle;
-    if (!m_filename.isEmpty()) return QFileInfo(m_filename).completeBaseName();
+    if (!m_tagTitle.isEmpty()) return m_tagTitle;
+    const QString currentBaseFile = !m_filename.isEmpty()
+        ? m_filename
+        : (!m_currentPath.isEmpty() && !m_currentPath.contains(QStringLiteral("://"))
+            ? QFileInfo(m_currentPath).fileName() : QString());
+    if (!m_mediaTitle.isEmpty() && m_mediaTitle != currentBaseFile) return m_mediaTitle;
+    if (!currentBaseFile.isEmpty()) return QFileInfo(currentBaseFile).completeBaseName();
+    if (!m_mediaTitle.isEmpty()) return QFileInfo(m_mediaTitle).completeBaseName();
     return QString();
+}
+
+QString MpvController::audioFormat() const
+{
+    const QString c = m_audioCodec.trimmed().toLower();
+    if (!c.isEmpty()) {
+        if (c.startsWith(QStringLiteral("pcm"))) return QStringLiteral("PCM");
+        if (c == QStringLiteral("vorbis")) return QStringLiteral("OGG");
+        if (c.startsWith(QStringLiteral("wma"))) return QStringLiteral("WMA");
+        if (c == QStringLiteral("wavpack")) return QStringLiteral("WV");
+        if (c == QStringLiteral("mp3float") || c == QStringLiteral("mp3")) return QStringLiteral("MP3");
+        if (c == QStringLiteral("aac")) return QStringLiteral("AAC");
+        if (c == QStringLiteral("flac")) return QStringLiteral("FLAC");
+        if (c == QStringLiteral("opus")) return QStringLiteral("OPUS");
+        if (c == QStringLiteral("alac")) return QStringLiteral("ALAC");
+        if (c == QStringLiteral("ape")) return QStringLiteral("APE");
+        if (c == QStringLiteral("eac3")) return QStringLiteral("EAC3");
+        if (c == QStringLiteral("ac3")) return QStringLiteral("AC3");
+        if (c == QStringLiteral("dts")) return QStringLiteral("DTS");
+        return c.toUpper();
+    }
+    if (!m_currentPath.isEmpty() && !m_currentPath.contains(QStringLiteral("://"))) {
+        const QString ext = QFileInfo(m_currentPath).suffix().trimmed().toUpper();
+        if (!ext.isEmpty()) return ext;
+    }
+    return {};
+}
+
+QString MpvController::audioBitrateText() const
+{
+    if (m_audioBitrateKbps <= 0) return {};
+    return QStringLiteral("%1 kbps").arg(m_audioBitrateKbps);
 }
 
 QString MpvController::currentChapterTitle() const
@@ -1217,6 +1446,71 @@ void MpvController::openFile(const QString &path, bool append, double startPos)
     if (!append) {
         flushPlaybackState();
         m_fileLoaded = false;
+        clearTransientMetadata();
+        m_allowAudioPositionResume = (startPos <= 0.0);
+
+        // When resuming a file/song that belonged to a multi-item queue, restore its full queue!
+        if (m_resumeEnabled) {
+            const QString cleanKey = normalizeMediaKey(clean);
+            QStringList candidateQueue;
+            QString savedLoop;
+            bool savedShuffled = false;
+
+            if (m_stateLookup) {
+                const QVariantMap st = m_stateLookup(cleanKey);
+                const QStringList q = st.value(QStringLiteral("queuePaths")).toStringList();
+                if (q.size() > 1) {
+                    candidateQueue = q;
+                    savedLoop = st.value(QStringLiteral("loopMode")).toString();
+                    savedShuffled = st.value(QStringLiteral("shuffled")).toBool();
+                }
+            }
+            if (candidateQueue.isEmpty() && m_sessionQueueLookup) {
+                const QVariantMap sq = m_sessionQueueLookup();
+                const QStringList q = sq.value(QStringLiteral("paths")).toStringList();
+                if (q.size() > 1) {
+                    candidateQueue = q;
+                    savedLoop = sq.value(QStringLiteral("loopMode")).toString();
+                    savedShuffled = sq.value(QStringLiteral("shuffled")).toBool();
+                }
+            }
+
+            if (candidateQueue.size() > 1) {
+                QStringList validQueue;
+                validQueue.reserve(candidateQueue.size());
+                int targetIdx = -1;
+                for (const QString &raw : candidateQueue) {
+                    const QString k = normalizeMediaKey(raw);
+                    if (k.isEmpty()) continue;
+                    if (!k.contains(QStringLiteral("://")) && !QFileInfo::exists(k)) continue;
+                    if (targetIdx < 0 && k == cleanKey) {
+                        targetIdx = validQueue.size();
+                    }
+                    validQueue.append(k);
+                }
+                if (targetIdx >= 0 && validQueue.size() > 1) {
+                    if (m_currentPath != cleanKey) {
+                        m_currentPath = cleanKey;
+                        emit currentPathChanged();
+                    }
+                    loadQueueAroundIndex(validQueue, targetIdx, startPos);
+                    if (!savedLoop.isEmpty()) {
+                        applyLoopModeInternal(savedLoop);
+                    }
+                    if (m_shuffled != savedShuffled) {
+                        m_shuffled = savedShuffled;
+                        emit shuffledChanged();
+                    }
+                    setPaused(false);
+                    return;
+                }
+            }
+        }
+
+        if (m_shuffled) {
+            m_shuffled = false;
+            emit shuffledChanged();
+        }
     }
 
     const QByteArray pathUtf8 = clean.toUtf8();
@@ -1245,21 +1539,39 @@ void MpvController::openFile(const QString &path, bool append, double startPos)
 void MpvController::openFiles(const QStringList &paths, int startIndex, bool append)
 {
     if (paths.isEmpty()) return;
+
+    QStringList cleanPaths;
+    cleanPaths.reserve(paths.size());
+    for (const QString &p : paths) {
+        const QString c = normalizeMediaPath(p);
+        if (!c.isEmpty()) cleanPaths.append(c);
+    }
+    if (cleanPaths.isEmpty()) return;
+
     if (!append) {
         flushPlaybackState();
         m_fileLoaded = false;
-        clearPlaylist();
+        m_allowAudioPositionResume = false;
+        clearTransientMetadata();
+        if (m_shuffled) {
+            m_shuffled = false;
+            emit shuffledChanged();
+        }
+        const int targetIdx = qBound(0, startIndex, cleanPaths.size() - 1);
+        const QString targetKey = normalizeMediaKey(cleanPaths[targetIdx]);
+        if (m_currentPath != targetKey) {
+            m_currentPath = targetKey;
+            emit currentPathChanged();
+        }
+        loadQueueAroundIndex(cleanPaths, targetIdx, 0.0);
+        setPaused(false);
+        return;
     }
-    int baseOffset = append ? m_playlistItems.size() : 0;
-    for (int i = 0; i < paths.size(); ++i) {
-        const QString clean = normalizeMediaPath(paths[i]);
+
+    for (const QString &clean : cleanPaths) {
         const QByteArray utf8 = clean.toUtf8();
-        const char *mode = (!append && i == 0) ? "replace" : "append";
-        const char *args[] = {"loadfile", utf8.constData(), mode, nullptr};
+        const char *args[] = {"loadfile", utf8.constData(), "append", nullptr};
         mpv_command(m_mpv, args);
-    }
-    if (!append && startIndex > 0 && startIndex < paths.size()) {
-        playPlaylistIndex(baseOffset + startIndex);
     }
     setPaused(false);
 }
@@ -1273,8 +1585,26 @@ void MpvController::openUrl(const QString &url, bool append)
 
 void MpvController::playPlaylistIndex(int index)
 {
+    if (index < 0 || index >= m_playlistItems.size()) return;
     flushPlaybackState();
     m_fileLoaded = false;
+    m_allowAudioPositionResume = false;
+    clearTransientMetadata();
+
+    const QString nextPath = m_playlistItems[index].toMap().value(QStringLiteral("path")).toString();
+    for (int i = 0; i < m_playlistItems.size(); ++i) {
+        QVariantMap item = m_playlistItems[i].toMap();
+        item.insert(QStringLiteral("current"), i == index);
+        m_playlistItems[i] = item;
+    }
+    m_playlistPos = index;
+    emit playlistChanged();
+
+    if (!nextPath.isEmpty() && m_currentPath != nextPath) {
+        m_currentPath = nextPath;
+        emit currentPathChanged();
+    }
+
     int64_t val = index;
     mpv_set_property(m_mpv, "playlist-pos", MPV_FORMAT_INT64, &val);
     setPaused(false);
@@ -1356,6 +1686,16 @@ void MpvController::frameBackStep()
 
 void MpvController::next()
 {
+    const int count = m_playlistItems.size();
+    if (count > 1 && m_playlistPos >= 0) {
+        int targetIdx = -1;
+        if (m_playlistPos + 1 < count) targetIdx = m_playlistPos + 1;
+        else if (m_loopMode == QStringLiteral("all")) targetIdx = 0;
+        if (targetIdx >= 0) {
+            playPlaylistIndex(targetIdx);
+            return;
+        }
+    }
     flushPlaybackState();
     const char *args[] = {"playlist-next", "weak", nullptr};
     mpv_command_async(m_mpv, 0, args);
@@ -1366,6 +1706,16 @@ void MpvController::previous()
     if (m_position > 5.0) {
         seekAbsolute(0.0);
         return;
+    }
+    const int count = m_playlistItems.size();
+    if (count > 1 && m_playlistPos >= 0) {
+        int targetIdx = -1;
+        if (m_playlistPos > 0) targetIdx = m_playlistPos - 1;
+        else if (m_loopMode == QStringLiteral("all")) targetIdx = count - 1;
+        if (targetIdx >= 0) {
+            playPlaylistIndex(targetIdx);
+            return;
+        }
     }
     flushPlaybackState();
     const char *args[] = {"playlist-prev", "weak", nullptr};
@@ -1439,26 +1789,30 @@ void MpvController::setSpeed(double speed)
 void MpvController::cycleLoopMode()
 {
     if (m_loopMode == QStringLiteral("off")) {
-        mpv_set_property_string(m_mpv, "loop-playlist", "inf");
-        mpv_set_property_string(m_mpv, "loop-file", "no");
+        applyLoopModeInternal(QStringLiteral("all"));
         emit toastMessage(QStringLiteral("Repeat all"));
     } else if (m_loopMode == QStringLiteral("all")) {
-        mpv_set_property_string(m_mpv, "loop-playlist", "no");
-        mpv_set_property_string(m_mpv, "loop-file", "inf");
+        applyLoopModeInternal(QStringLiteral("one"));
         emit toastMessage(QStringLiteral("Repeat one"));
     } else {
-        mpv_set_property_string(m_mpv, "loop-playlist", "no");
-        mpv_set_property_string(m_mpv, "loop-file", "no");
+        applyLoopModeInternal(QStringLiteral("off"));
         emit toastMessage(QStringLiteral("Repeat off"));
     }
+    emitSessionQueueNow();
+    savePlaybackStateNow(false);
 }
 
 void MpvController::toggleShuffle()
 {
     m_shuffled = !m_shuffled;
     const char *args[] = {m_shuffled ? "playlist-shuffle" : "playlist-unshuffle", nullptr};
-    mpv_command_async(m_mpv, 0, args);
+    mpv_command(m_mpv, args);
     emit shuffledChanged();
+    mpv_node plNode{};
+    if (mpv_get_property(m_mpv, "playlist", MPV_FORMAT_NODE, &plNode) >= 0) {
+        updatePlaylistFromNode(&plNode);
+        mpv_free_node_contents(&plNode);
+    }
     emit toastMessage(m_shuffled ? QStringLiteral("Queue shuffled") : QStringLiteral("Queue order restored"));
 }
 

@@ -79,6 +79,7 @@ Window {
     readonly property bool theaterAnimating: theaterProgress > 0.001 && theaterProgress < 0.999
     property bool drawerOpen: false
     property string activeDrawerTab: "tracks"
+    property bool audioQueueVisible: true
     property string pendingFolderKind: "video"
     property int pendingPlaylistId: -1
     readonly property bool modalDialogOpen: openUrlDialog.opened
@@ -156,6 +157,21 @@ Window {
         target: mpv
         function onToastMessage(msg) {
             playerHud.showToast(msg)
+        }
+        function onCurrentPathChanged() {
+            if (mpv.currentPath.length > 0 && !mpv.hasVideo) {
+                mediaLib.updateAlbumPalette(mpv.currentPath)
+            }
+        }
+        function onHasVideoChanged() {
+            if (mpv.hasMedia && !mpv.hasVideo) {
+                if (mpv.currentPath.length > 0) {
+                    mediaLib.updateAlbumPalette(mpv.currentPath)
+                }
+                if (appWindow.drawerOpen && appWindow.activeDrawerTab !== "speed") {
+                    appWindow.drawerOpen = false
+                }
+            }
         }
     }
 
@@ -316,7 +332,7 @@ Window {
     Rectangle {
         id: theaterBackdrop
         anchors.fill: parent
-        color: "#000000"
+        color: (mpv.hasMedia && !mpv.hasVideo) ? mediaLib.paletteDeep : "#000000"
         opacity: appWindow.theaterProgress
         visible: appWindow.theaterProgress > 0.001
         z: 10
@@ -328,8 +344,9 @@ Window {
         z: appWindow.theaterProgress > 0.001 ? 11 : 15
         // Always keep visible=true inside viewport bounds so Qt creates MpvRenderer
         // and mpv_render_context on frame 1 before any video loads.
+        // Only reveal the video surface for real video streams (audio files use AudioTheaterView).
         visible: true
-        readonly property bool showingVideo: mpv.hasMedia && (appWindow.theaterProgress > 0.001 || mpv.hasVideo)
+        readonly property bool showingVideo: mpv.hasMedia && mpv.hasVideo
         opacity: showingVideo ? 1.0 : 0.0
 
         // Fully reactive window coordinates mathematically locked to miniPlayer.videoSlotItem
@@ -401,13 +418,17 @@ Window {
         anchors.fill: parent
         z: 20
         visible: appWindow.theaterProgress > 0.05
-        opacity: Math.max(0.0, Math.min(1.0, (appWindow.theaterProgress - 0.30) / 0.70))
+        opacity: mpv.hasVideo
+            ? Math.max(0.0, Math.min(1.0, (appWindow.theaterProgress - 0.30) / 0.70))
+            : appWindow.theaterProgress
         targetWindow: appWindow
         drawerOpen: appWindow.drawerOpen
         activeDrawerTab: appWindow.activeDrawerTab
+        audioQueueVisible: appWindow.audioQueueVisible
 
         onBackToLibrary: appWindow.leaveTheater()
         onToggleFullscreen: appWindow.toggleFullscreenMode()
+        onToggleAudioQueue: appWindow.audioQueueVisible = !appWindow.audioQueueVisible
         onOpenDrawer: (tab) => {
             if (appWindow.drawerOpen && appWindow.activeDrawerTab === tab) {
                 appWindow.drawerOpen = false
@@ -486,7 +507,7 @@ Window {
         function onOpenFileRequested() { openFileDialog.open() }
         function onOpenUrlRequested() { openUrlDialog.open() }
         function onOpenTracksDrawerRequested() {
-            if (!appWindow.theaterMode) return
+            if (!appWindow.theaterMode || !mpv.hasVideo) return
             if (appWindow.drawerOpen && appWindow.activeDrawerTab === "tracks") {
                 appWindow.drawerOpen = false
             } else {

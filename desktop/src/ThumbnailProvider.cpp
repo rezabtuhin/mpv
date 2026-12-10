@@ -108,28 +108,9 @@ private:
 
         const QString ext = fi.suffix().toLower();
         if (mode == ThumbnailProvider::CardThumb && isAudioExt(ext)) {
-            // Try extracting embedded album art via ffmpeg first
-            QProcess proc;
-            proc.start(QStringLiteral("ffmpeg"), {
-                QStringLiteral("-y"), QStringLiteral("-loglevel"), QStringLiteral("error"),
-                QStringLiteral("-i"), filePath,
-                QStringLiteral("-an"), QStringLiteral("-vframes"), QStringLiteral("1"),
-                QStringLiteral("-vf"), QStringLiteral("scale='min(480,iw)':-2"),
-                cachedFile
-            });
-            proc.waitForFinished(4000);
-            if (QFileInfo::exists(cachedFile) && QFileInfo(cachedFile).size() > 0) {
-                m_image.load(cachedFile);
-            } else {
-                QFile::remove(cachedFile);
-                const QString sibling = findSiblingCover(filePath);
-                if (!sibling.isEmpty()) {
-                    m_image.load(sibling);
-                    if (!m_image.isNull()) {
-                        m_image = m_image.scaled(480, 480, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-                        m_image.save(cachedFile, "JPG", 85);
-                    }
-                }
+            m_image = ThumbnailProvider::loadOrExtractAudioCover(filePath);
+            if (!m_image.isNull() && requestedSize.isValid()) {
+                m_image = m_image.scaled(requestedSize, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
             }
             emit finished();
             return;
@@ -205,4 +186,50 @@ ThumbnailProvider::~ThumbnailProvider()
 QQuickImageResponse *ThumbnailProvider::requestImageResponse(const QString &id, const QSize &requestedSize)
 {
     return new ThumbResponse(id, requestedSize, m_mode, &m_pool);
+}
+
+QImage ThumbnailProvider::loadOrExtractAudioCover(const QString &filePath)
+{
+    if (filePath.isEmpty() || !QFileInfo::exists(filePath)) {
+        return {};
+    }
+
+    const QFileInfo fi(filePath);
+    const QString cacheKeySrc = QStringLiteral("%1|%2|%3|%4")
+        .arg(fi.absoluteFilePath())
+        .arg(fi.lastModified().toSecsSinceEpoch())
+        .arg(static_cast<int>(CardThumb))
+        .arg(-1);
+    const QString hash = QString::fromLatin1(
+        QCryptographicHash::hash(cacheKeySrc.toUtf8(), QCryptographicHash::Sha1).toHex());
+    const QString cachedFile = QDir(thumbCacheDir()).filePath(hash + QStringLiteral(".jpg"));
+
+    QImage img;
+    if (QFileInfo::exists(cachedFile) && QFileInfo(cachedFile).size() > 0) {
+        if (img.load(cachedFile)) {
+            return img;
+        }
+    }
+
+    QProcess proc;
+    proc.start(QStringLiteral("ffmpeg"), {
+        QStringLiteral("-y"), QStringLiteral("-loglevel"), QStringLiteral("error"),
+        QStringLiteral("-i"), filePath,
+        QStringLiteral("-an"), QStringLiteral("-vframes"), QStringLiteral("1"),
+        QStringLiteral("-vf"), QStringLiteral("scale='min(720,iw)':-2"),
+        cachedFile
+    });
+    proc.waitForFinished(4000);
+    if (QFileInfo::exists(cachedFile) && QFileInfo(cachedFile).size() > 0 && img.load(cachedFile)) {
+        return img;
+    }
+
+    QFile::remove(cachedFile);
+    const QString sibling = findSiblingCover(filePath);
+    if (!sibling.isEmpty() && img.load(sibling)) {
+        img = img.scaled(720, 720, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        img.save(cachedFile, "JPG", 90);
+        return img;
+    }
+    return {};
 }

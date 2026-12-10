@@ -1,11 +1,13 @@
 #include "MediaLibrary.h"
 #include "MpvController.h"
+#include "ThumbnailProvider.h"
 
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -17,6 +19,9 @@
 #include <QTextStream>
 #include <QUrl>
 #include <QtConcurrent>
+#include <QtMath>
+#include <algorithm>
+#include <array>
 
 namespace {
 const QStringList kVideoExts = {
@@ -118,6 +123,133 @@ QVariantMap rowToMediaMap(const QSqlQuery &q)
     };
 }
 } // namespace
+
+MediaLibrary::AdaptivePalette MediaLibrary::extractAdaptivePalette(const QImage &src)
+{
+    MediaLibrary::AdaptivePalette pal;
+    if (src.isNull()) return pal;
+
+    const QImage small = src.scaled(40, 40, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                            .convertToFormat(QImage::Format_RGB32);
+
+    struct HueBin {
+        double weight = 0.0;
+        double sumR = 0.0;
+        double sumG = 0.0;
+        double sumB = 0.0;
+        double sumSat = 0.0;
+        int count = 0;
+    };
+    std::array<HueBin, 18> bins{};
+    double totalChromaWeight = 0.0;
+    double grayLumaSum = 0.0;
+    int grayCount = 0;
+
+    for (int y = 0; y < small.height(); ++y) {
+        const QRgb *line = reinterpret_cast<const QRgb *>(small.constScanLine(y));
+        for (int x = 0; x < small.width(); ++x) {
+            const QColor c = QColor::fromRgb(line[x]);
+            float h = 0.0f, s = 0.0f, l = 0.0f;
+            c.getHslF(&h, &s, &l);
+            grayLumaSum += l;
+            ++grayCount;
+
+            if (l < 0.05f || l > 0.95f || s < 0.11f || h < 0.0f) {
+                continue;
+            }
+            const int binIdx = qBound(0, static_cast<int>(h * 18.0f) % 18, 17);
+            const double midLight = 1.0 - qAbs(static_cast<double>(l) - 0.48) * 1.15;
+            const double w = (0.35 + 1.55 * static_cast<double>(s)) * qMax(0.15, midLight);
+            HueBin &b = bins[binIdx];
+            b.weight += w;
+            b.sumR += c.redF() * w;
+            b.sumG += c.greenF() * w;
+            b.sumB += c.blueF() * w;
+            b.sumSat += s * w;
+            ++b.count;
+            totalChromaWeight += w;
+        }
+    }
+
+    // Monochrome / grayscale cover art fallback
+    if (totalChromaWeight < 12.0) {
+        const double avgL = grayCount > 0 ? (grayLumaSum / grayCount) : 0.35;
+        pal.deep = QColor::fromHslF(0.61f, 0.10f, 0.09f);
+        pal.primary = QColor::fromHslF(0.61f, 0.11f, qBound(0.17f, static_cast<float>(avgL * 0.45), 0.27f));
+        pal.secondary = QColor::fromHslF(0.60f, 0.12f, qBound(0.25f, static_cast<float>(avgL * 0.62), 0.38f));
+        pal.accent = QColor(QStringLiteral("#E2E8F0"));
+        return pal;
+    }
+
+    std::array<int, 18> order{};
+    for (int i = 0; i < 18; ++i) order[i] = i;
+    std::sort(order.begin(), order.end(), [&](int a, int b) {
+        return bins[a].weight > bins[b].weight;
+    });
+
+    auto binColor = [&](int idx) -> QColor {
+        const HueBin &b = bins[idx];
+        if (b.weight <= 0.0) return QColor(QStringLiteral("#3B2C42"));
+        return QColor::fromRgbF(
+            qBound(0.0, b.sumR / b.weight, 1.0),
+            qBound(0.0, b.sumG / b.weight, 1.0),
+            qBound(0.0, b.sumB / b.weight, 1.0)
+        );
+    };
+
+    const int primaryIdx = order[0];
+    const QColor primRaw = binColor(primaryIdx);
+    float ph = 0.0f, ps = 0.0f, pl = 0.0f;
+    primRaw.getHslF(&ph, &ps, &pl);
+    if (ph < 0.0f) ph = 0.0f;
+
+    // Pick a distinct secondary hue (at least 2 bins = 40 deg away) if strong enough
+    int secondaryIdx = -1;
+    for (int k = 1; k < 6; ++k) {
+        const int cand = order[k];
+        if (bins[cand].weight < bins[primaryIdx].weight * 0.16) break;
+        const int dist = qMin(qAbs(cand - primaryIdx), 18 - qAbs(cand - primaryIdx));
+        if (dist >= 2) {
+            secondaryIdx = cand;
+            break;
+        }
+    }
+
+    float sh = ph + 0.065f;
+    if (sh >= 1.0f) sh -= 1.0f;
+    float ss = qBound(0.28f, ps * 0.95f, 0.70f);
+    float sl = qBound(0.28f, pl * 0.68f, 0.43f);
+    if (secondaryIdx >= 0) {
+        const QColor secRaw = binColor(secondaryIdx);
+        secRaw.getHslF(&sh, &ss, &sl);
+        if (sh < 0.0f) sh = ph;
+        ss = qBound(0.26f, ss * 0.92f, 0.72f);
+        sl = qBound(0.26f, sl * 0.65f, 0.42f);
+    }
+
+    // Pick vibrant seekbar accent from top 3 bins (highest saturation * log-weight)
+    int accentIdx = primaryIdx;
+    double bestAccentScore = -1.0;
+    for (int k = 0; k < 3; ++k) {
+        const int cand = order[k];
+        if (bins[cand].weight < bins[primaryIdx].weight * 0.14) break;
+        const double avgSat = bins[cand].sumSat / bins[cand].weight;
+        const double score = avgSat * (0.65 + 0.35 * (bins[cand].weight / bins[primaryIdx].weight));
+        if (score > bestAccentScore) {
+            bestAccentScore = score;
+            accentIdx = cand;
+        }
+    }
+    float ah = ph, as = ps, al = pl;
+    binColor(accentIdx).getHslF(&ah, &as, &al);
+    if (ah < 0.0f) ah = ph;
+
+    pal.deep = QColor::fromHslF(ph, qBound(0.16f, ps * 0.75f, 0.46f), qBound(0.08f, pl * 0.26f, 0.14f));
+    pal.primary = QColor::fromHslF(ph, qBound(0.22f, ps * 0.85f, 0.60f), qBound(0.19f, pl * 0.54f, 0.31f));
+    pal.secondary = QColor::fromHslF(sh, ss, sl);
+    pal.accent = QColor::fromHslF(ah, qBound(0.58f, qMax(as, 0.62f), 0.90f), 0.64f);
+    return pal;
+}
 
 MediaLibrary::MediaLibrary(QObject *parent)
     : QObject(parent)
@@ -641,6 +773,50 @@ QVariantMap MediaLibrary::playbackStateFor(const QString &path) const
     return state;
 }
 
+void MediaLibrary::saveSessionQueue(const QStringList &paths, int currentIndex, bool shuffled, const QString &loopMode)
+{
+    if (!m_db.isOpen() || paths.isEmpty()) return;
+
+    QStringList normalized;
+    normalized.reserve(paths.size());
+    for (const QString &p : paths) {
+        const QString k = normalizeMediaKey(p);
+        if (!k.isEmpty()) normalized.append(k);
+    }
+    if (normalized.isEmpty()) return;
+
+    const QVariantMap payload{
+        {QStringLiteral("paths"), normalized},
+        {QStringLiteral("currentIndex"), qBound(0, currentIndex, normalized.size() - 1)},
+        {QStringLiteral("shuffled"), shuffled},
+        {QStringLiteral("loopMode"), loopMode.isEmpty() ? QStringLiteral("off") : loopMode},
+    };
+    const QByteArray json = QJsonDocument::fromVariant(payload).toJson(QJsonDocument::Compact);
+
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral(
+        "INSERT INTO playback_states(path, state_json, updated_at) VALUES('__session_queue__', ?, ?) "
+        "ON CONFLICT(path) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at"
+    ));
+    q.addBindValue(QString::fromUtf8(json));
+    q.addBindValue(QDateTime::currentSecsSinceEpoch());
+    q.exec();
+}
+
+QVariantMap MediaLibrary::savedSessionQueue() const
+{
+    if (!m_db.isOpen()) return {};
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral("SELECT state_json FROM playback_states WHERE path = '__session_queue__'"));
+    if (q.exec() && q.next()) {
+        const QJsonDocument doc = QJsonDocument::fromJson(q.value(0).toString().toUtf8());
+        if (doc.isObject()) {
+            return doc.object().toVariantMap();
+        }
+    }
+    return {};
+}
+
 double MediaLibrary::savedPositionFor(const QString &path) const
 {
     if (!m_db.isOpen()) return 0.0;
@@ -906,6 +1082,73 @@ QStringList MediaLibrary::allMusicPaths() const
     return paths;
 }
 
+QVariantMap MediaLibrary::mediaInfoFor(const QString &path) const
+{
+    const QString key = normalizeMediaKey(path);
+    auto it = m_mediaIndex.constFind(key);
+    if (it != m_mediaIndex.constEnd()) {
+        return it.value();
+    }
+    const QFileInfo fi(key);
+    return QVariantMap{
+        {QStringLiteral("path"), key},
+        {QStringLiteral("title"), cleanTitleFromFilename(fi.fileName())},
+        {QStringLiteral("artist"), QString()},
+        {QStringLiteral("album"), QString()},
+        {QStringLiteral("duration"), 0.0},
+        {QStringLiteral("durationText"), QString()},
+        {QStringLiteral("thumbUrl"), thumbUrl(key)},
+    };
+}
+
+void MediaLibrary::updateAlbumPalette(const QString &path)
+{
+    const QString key = normalizeMediaKey(path);
+    if (key == m_lastPalettePath) return;
+    m_lastPalettePath = key;
+
+    const uint64_t seq = ++m_paletteSeq;
+    if (key.isEmpty() || (key.contains(QStringLiteral("://")) && !key.startsWith(QStringLiteral("file://")))) {
+        const AdaptivePalette def;
+        m_palettePrimary = def.primary;
+        m_paletteSecondary = def.secondary;
+        m_paletteDeep = def.deep;
+        m_paletteAccent = def.accent;
+        emit albumPaletteChanged();
+        return;
+    }
+
+    // Instant O(1) hit from in-memory palette cache when switching between songs in a queue
+    auto cachedIt = m_paletteCache.constFind(key);
+    if (cachedIt != m_paletteCache.constEnd()) {
+        const AdaptivePalette &pal = cachedIt.value();
+        m_palettePrimary = pal.primary;
+        m_paletteSecondary = pal.secondary;
+        m_paletteDeep = pal.deep;
+        m_paletteAccent = pal.accent;
+        emit albumPaletteChanged();
+        return;
+    }
+
+    auto future = QtConcurrent::run([this, key, seq]() {
+        const QImage cover = ThumbnailProvider::loadOrExtractAudioCover(key);
+        const AdaptivePalette pal = extractAdaptivePalette(cover);
+        QMetaObject::invokeMethod(this, [this, key, pal, seq]() {
+            if (m_paletteCache.size() > 256) {
+                m_paletteCache.clear();
+            }
+            m_paletteCache.insert(key, pal);
+            if (m_paletteSeq.load() != seq) return;
+            m_palettePrimary = pal.primary;
+            m_paletteSecondary = pal.secondary;
+            m_paletteDeep = pal.deep;
+            m_paletteAccent = pal.accent;
+            emit albumPaletteChanged();
+        }, Qt::QueuedConnection);
+    });
+    Q_UNUSED(future);
+}
+
 void MediaLibrary::reloadAllModels()
 {
     if (!m_db.isOpen()) return;
@@ -1071,6 +1314,17 @@ void MediaLibrary::reloadAllModels()
                     {QStringLiteral("thumbUrl"), thumbUrl(sample)},
                 });
             }
+        }
+    }
+
+    // Rebuild O(1) lookup index for Audio Queue metadata (artist, album, duration)
+    m_mediaIndex.clear();
+    {
+        QSqlQuery q(m_db);
+        q.exec(baseSelect);
+        while (q.next()) {
+            const QVariantMap m = rowToMediaMap(q);
+            m_mediaIndex.insert(normalizeMediaKey(m.value(QStringLiteral("path")).toString()), m);
         }
     }
 

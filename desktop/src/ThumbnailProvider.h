@@ -1,6 +1,8 @@
 #pragma once
 
+#include <QImage>
 #include <QQuickAsyncImageProvider>
+#include <QString>
 #include <QThreadPool>
 
 class ThumbnailProvider : public QQuickAsyncImageProvider {
@@ -14,6 +16,8 @@ public:
     ~ThumbnailProvider() override;
 
     QQuickImageResponse *requestImageResponse(const QString &id, const QSize &requestedSize) override;
+
+    static QImage loadOrExtractAudioCover(const QString &filePath);
 
 private:
     Mode m_mode;

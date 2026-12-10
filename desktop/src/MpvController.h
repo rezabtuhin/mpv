@@ -23,6 +23,7 @@ class MpvController : public QObject {
     Q_PROPERTY(int cacheBuffering READ cacheBuffering NOTIFY cacheBufferingChanged)
 
     Q_PROPERTY(QString mediaTitle READ mediaTitle NOTIFY mediaTitleChanged)
+    Q_PROPERTY(QString tagTitle READ tagTitle NOTIFY metadataChanged)
     Q_PROPERTY(QString filename READ filename NOTIFY filenameChanged)
     Q_PROPERTY(QString currentPath READ currentPath NOTIFY currentPathChanged)
     Q_PROPERTY(QString artist READ artist NOTIFY metadataChanged)
@@ -72,6 +73,9 @@ class MpvController : public QObject {
     Q_PROPERTY(int videoHeight READ videoHeight NOTIFY techInfoChanged)
     Q_PROPERTY(double fps READ fps NOTIFY techInfoChanged)
     Q_PROPERTY(QString audioCodec READ audioCodec NOTIFY techInfoChanged)
+    Q_PROPERTY(QString audioFormat READ audioFormat NOTIFY techInfoChanged)
+    Q_PROPERTY(int audioBitrateKbps READ audioBitrateKbps NOTIFY techInfoChanged)
+    Q_PROPERTY(QString audioBitrateText READ audioBitrateText NOTIFY techInfoChanged)
     Q_PROPERTY(QString mpvVersion READ mpvVersion CONSTANT)
 
 public:
@@ -89,6 +93,7 @@ public:
     int cacheBuffering() const { return m_cacheBuffering; }
 
     QString mediaTitle() const;
+    QString tagTitle() const { return m_tagTitle; }
     QString filename() const { return m_filename; }
     QString currentPath() const { return m_currentPath; }
     QString artist() const { return m_artist; }
@@ -138,6 +143,9 @@ public:
     int videoHeight() const { return m_videoHeight; }
     double fps() const { return m_fps; }
     QString audioCodec() const { return m_audioCodec; }
+    QString audioFormat() const;
+    int audioBitrateKbps() const { return m_audioBitrateKbps; }
+    QString audioBitrateText() const;
     QString mpvVersion() const { return m_mpvVersion; }
 
     Q_INVOKABLE void openFile(const QString &path, bool append = false, double startPos = 0.0);
@@ -195,7 +203,9 @@ public:
     Q_INVOKABLE void command(const QVariantList &args);
 
     using StateLookupFn = std::function<QVariantMap(const QString &)>;
+    using SessionQueueLookupFn = std::function<QVariantMap()>;
     void setStateLookupCallback(StateLookupFn fn);
+    void setSessionQueueLookupCallback(SessionQueueLookupFn fn);
     void setResumeEnabled(bool enabled);
 
     Q_INVOKABLE static QString formatTime(double seconds);
@@ -234,6 +244,7 @@ signals:
     void toastMessage(const QString &message);
     void playbackProgress(const QString &path, const QString &title, double position, double duration, bool isVideo);
     void playbackStateUpdated(const QString &path, const QVariantMap &state);
+    void sessionQueueUpdated(const QStringList &paths, int currentIndex, bool shuffled, const QString &loopMode);
     void fileStarted(const QString &path);
     void mpvEventsPending();
 
@@ -250,6 +261,11 @@ private:
     void handleOnLoadHook();
     void handleOnPreloadedHook();
     void syncLoadedStateFromMpv();
+    void clearTransientMetadata();
+    void loadQueueAroundIndex(const QStringList &paths, int startIndex, double startPos);
+    void applyLoopModeInternal(const QString &mode);
+    QStringList currentQueuePaths() const;
+    void emitSessionQueueNow();
     QVariantMap capturePlaybackState(bool queryLiveTime = false);
     void savePlaybackStateNow(bool queryLiveTime = false);
     void emitProgressNow();
@@ -257,10 +273,13 @@ private:
 
     mpv_handle *m_mpv = nullptr;
     StateLookupFn m_stateLookup;
+    SessionQueueLookupFn m_sessionQueueLookup;
     bool m_resumeEnabled = true;
     bool m_defaultDeband = false;
     bool m_fileLoaded = false;
     bool m_restoringFile = false;
+    bool m_loadingQueue = false;
+    bool m_allowAudioPositionResume = false;
     QVariantMap m_pendingState;
 
     bool m_paused = false;
@@ -271,6 +290,7 @@ private:
     int m_cacheBuffering = 100;
 
     QString m_mediaTitle;
+    QString m_tagTitle;
     QString m_filename;
     QString m_currentPath;
     QString m_artist;
@@ -318,6 +338,7 @@ private:
     int m_videoHeight = 0;
     double m_fps = 0.0;
     QString m_audioCodec;
+    int m_audioBitrateKbps = 0;
     QString m_mpvVersion;
 
     QElapsedTimer m_progressTimer;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QColor>
+#include <QHash>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -7,6 +9,7 @@
 #include <QVariantMap>
 #include <QSqlDatabase>
 #include <atomic>
+#include <cstdint>
 
 class MediaLibrary : public QObject {
     Q_OBJECT
@@ -26,6 +29,11 @@ class MediaLibrary : public QObject {
     Q_PROPERTY(QVariantList savedPlaylists READ savedPlaylists NOTIFY playlistsChanged)
     Q_PROPERTY(QVariantList networkHistory READ networkHistory NOTIFY networkHistoryChanged)
     Q_PROPERTY(QVariantList libraryFolders READ libraryFolders NOTIFY foldersChanged)
+
+    Q_PROPERTY(QColor palettePrimary READ palettePrimary NOTIFY albumPaletteChanged)
+    Q_PROPERTY(QColor paletteSecondary READ paletteSecondary NOTIFY albumPaletteChanged)
+    Q_PROPERTY(QColor paletteDeep READ paletteDeep NOTIFY albumPaletteChanged)
+    Q_PROPERTY(QColor paletteAccent READ paletteAccent NOTIFY albumPaletteChanged)
 
 public:
     explicit MediaLibrary(QObject *parent = nullptr);
@@ -52,6 +60,11 @@ public:
     QVariantList networkHistory() const { return m_networkHistory; }
     QVariantList libraryFolders() const { return m_libraryFolders; }
 
+    QColor palettePrimary() const { return m_palettePrimary; }
+    QColor paletteSecondary() const { return m_paletteSecondary; }
+    QColor paletteDeep() const { return m_paletteDeep; }
+    QColor paletteAccent() const { return m_paletteAccent; }
+
     Q_INVOKABLE void addFolder(const QString &path, const QString &kind);
     Q_INVOKABLE void removeFolder(const QString &path);
     Q_INVOKABLE void rescan();
@@ -60,6 +73,8 @@ public:
                                     double position, double duration, bool isVideo);
     Q_INVOKABLE void savePlaybackState(const QString &path, const QVariantMap &state);
     Q_INVOKABLE QVariantMap playbackStateFor(const QString &path) const;
+    Q_INVOKABLE void saveSessionQueue(const QStringList &paths, int currentIndex, bool shuffled, const QString &loopMode);
+    Q_INVOKABLE QVariantMap savedSessionQueue() const;
     Q_INVOKABLE double savedPositionFor(const QString &path) const;
     Q_INVOKABLE void removeFromRecent(const QString &path);
     Q_INVOKABLE void clearHistory();
@@ -78,6 +93,8 @@ public:
     Q_INVOKABLE QVariantList getTracksForAlbum(const QString &album) const;
     Q_INVOKABLE QVariantList getTracksForArtist(const QString &artist) const;
     Q_INVOKABLE QStringList allMusicPaths() const;
+    Q_INVOKABLE QVariantMap mediaInfoFor(const QString &path) const;
+    Q_INVOKABLE void updateAlbumPalette(const QString &path);
 
     Q_INVOKABLE static QString thumbUrl(const QString &path);
     Q_INVOKABLE static QString previewUrl(const QString &path, int seconds);
@@ -91,6 +108,7 @@ signals:
     void playlistsChanged();
     void networkHistoryChanged();
     void foldersChanged();
+    void albumPaletteChanged();
 
 private:
     bool initDatabase();
@@ -130,6 +148,23 @@ private:
     QVariantList m_musicAlbums;
     QVariantList m_musicArtists;
     QVariantList m_savedPlaylists;
+    struct AdaptivePalette {
+        QColor primary{QStringLiteral("#252230")};
+        QColor secondary{QStringLiteral("#3B2C42")};
+        QColor deep{QStringLiteral("#101116")};
+        QColor accent{QStringLiteral("#E5383B")};
+    };
+    static AdaptivePalette extractAdaptivePalette(const QImage &src);
+
     QVariantList m_networkHistory;
     QVariantList m_libraryFolders;
+    QHash<QString, QVariantMap> m_mediaIndex;
+    QHash<QString, AdaptivePalette> m_paletteCache;
+
+    QColor m_palettePrimary{QStringLiteral("#252230")};
+    QColor m_paletteSecondary{QStringLiteral("#3B2C42")};
+    QColor m_paletteDeep{QStringLiteral("#101116")};
+    QColor m_paletteAccent{QStringLiteral("#E5383B")};
+    std::atomic<uint64_t> m_paletteSeq{0};
+    QString m_lastPalettePath;
 };

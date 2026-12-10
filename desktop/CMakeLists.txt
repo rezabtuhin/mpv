@@ -101,6 +101,7 @@ qt_add_qml_module(mpv-desktop
         qml/components/Sidebar.qml
         qml/components/MiniPlayer.qml
         qml/components/MediaCard.qml
+        qml/components/AudioTheaterView.qml
         qml/components/PlayerHud.qml
         qml/components/TrackDrawer.qml
         qml/components/OpenUrlDialog.qml
