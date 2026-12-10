@@ -112,7 +112,7 @@ SmoothScrollView {
                 Text {
                     anchors.centerIn: parent
                     text: "Create playlist"
-                    color: newPlInput.text.trim().length > 0 ? "#FFFFFF" : Theme.subtle
+                    color: newPlInput.text.trim().length > 0 ? Theme.onAccent : Theme.subtle
                     font.family: Theme.fontBody; font.pixelSize: 13; font.weight: Font.Medium
                 }
                 MouseArea { id: crArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: createNewPl() }
@@ -151,8 +151,8 @@ SmoothScrollView {
                     color: paArea.containsMouse ? Theme.accentHover : Theme.accent
                     RowLayout {
                         anchors.centerIn: parent; spacing: 6
-                        IconGlyph { name: "play"; width: 13; height: 13; color: "#FFFFFF" }
-                        Text { text: "Play all"; color: "#FFFFFF"; font.family: Theme.fontBody; font.pixelSize: 13; font.weight: Font.DemiBold }
+                        IconGlyph { name: "play"; width: 13; height: 13; color: Theme.onAccent }
+                        Text { text: "Play all"; color: Theme.onAccent; font.family: Theme.fontBody; font.pixelSize: 13; font.weight: Font.DemiBold }
                     }
                     MouseArea {
                         id: paArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor

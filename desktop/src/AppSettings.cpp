@@ -1,5 +1,6 @@
 #include "AppSettings.h"
 
+#include <QColor>
 #include <QGuiApplication>
 #include <QPalette>
 #include <QStyleHints>
@@ -108,6 +109,31 @@ bool AppSettings::darkTheme() const
     if (mode == QStringLiteral("dark")) return true;
     if (mode == QStringLiteral("light")) return false;
     return m_systemIsDark;
+}
+
+QString AppSettings::accentColor() const
+{
+    const QString raw = m_settings.value(QStringLiteral("appearance/accentColor"), QString()).toString().trimmed();
+    if (raw.isEmpty()) return {};
+    const QColor c(raw);
+    return c.isValid() ? c.name(QColor::HexRgb).toUpper() : QString();
+}
+
+void AppSettings::setAccentColor(const QString &hex)
+{
+    const QString trimmed = hex.trimmed();
+    QString clean;
+    if (!trimmed.isEmpty()) {
+        const QString withHash = trimmed.startsWith(QLatin1Char('#')) ? trimmed : (QStringLiteral("#") + trimmed);
+        const QColor c(withHash);
+        if (!c.isValid()) return;
+        clean = c.name(QColor::HexRgb).toUpper();
+    }
+    if (accentColor() != clean) {
+        m_settings.setValue(QStringLiteral("appearance/accentColor"), clean);
+        m_settings.sync();
+        emit themeChanged();
+    }
 }
 
 int AppSettings::windowWidth() const { return qBound(820, m_settings.value(QStringLiteral("session/windowWidth"), 1280).toInt(), 7680); }

@@ -161,10 +161,10 @@ SmoothScrollView {
                             id: playHeroRow
                             anchors.centerIn: parent
                             spacing: 8
-                            IconGlyph { name: "play"; width: 14; height: 14; color: "#FFFFFF" }
+                            IconGlyph { name: "play"; width: 14; height: 14; color: Theme.onAccent }
                             Text {
                                 text: root.heroItem && root.heroItem.progress > 0.02 ? "Resume" : "Play now"
-                                color: "#FFFFFF"
+                                color: Theme.onAccent
                                 font.family: Theme.fontBody
                                 font.pixelSize: 14
                                 font.weight: Font.DemiBold
@@ -384,11 +384,11 @@ SmoothScrollView {
                 name: parent.parent.iconName
                 width: 14
                 height: 14
-                color: parent.parent.primary ? "#FFFFFF" : Theme.inkSoft
+                color: parent.parent.primary ? Theme.onAccent : Theme.inkSoft
             }
             Text {
                 text: parent.parent.label
-                color: parent.parent.primary ? "#FFFFFF" : Theme.ink
+                color: parent.parent.primary ? Theme.onAccent : Theme.ink
                 font.family: Theme.fontBody
                 font.pixelSize: 13
                 font.weight: Font.Medium

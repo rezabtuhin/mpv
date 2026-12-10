@@ -138,7 +138,7 @@ Popup {
                 Text {
                     anchors.centerIn: parent
                     text: "Play stream"
-                    color: urlInput.text.trim().length > 0 ? "#FFFFFF" : Theme.subtle
+                    color: urlInput.text.trim().length > 0 ? Theme.onAccent : Theme.subtle
                     font.family: Theme.fontBody
                     font.pixelSize: 13
                     font.weight: Font.DemiBold

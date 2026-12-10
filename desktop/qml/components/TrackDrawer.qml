@@ -259,7 +259,7 @@ Rectangle {
                                 Text {
                                     anchors.centerIn: parent
                                     text: modelData + "x"
-                                    color: "#FFFFFF"
+                                    color: Math.abs(mpv.speed - modelData) < 0.01 ? Theme.onAccent : Theme.ink
                                     font.family: Theme.fontBody
                                     font.pixelSize: 13
                                     font.weight: Font.Medium

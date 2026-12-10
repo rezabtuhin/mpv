@@ -28,6 +28,7 @@ class AppSettings : public QObject {
     Q_PROPERTY(QString themeMode READ themeMode WRITE setThemeMode NOTIFY themeChanged)
     Q_PROPERTY(bool systemIsDark READ systemIsDark NOTIFY themeChanged)
     Q_PROPERTY(bool darkTheme READ darkTheme NOTIFY themeChanged)
+    Q_PROPERTY(QString accentColor READ accentColor WRITE setAccentColor NOTIFY themeChanged)
 
     // Session persistence (window geometry & audio state — saved silently without re-applying engine profiles)
     Q_PROPERTY(int windowWidth READ windowWidth CONSTANT)
@@ -86,6 +87,8 @@ public:
     void setThemeMode(const QString &v);
     bool systemIsDark() const;
     bool darkTheme() const;
+    QString accentColor() const;
+    void setAccentColor(const QString &hex);
 
     int windowWidth() const;
     int windowHeight() const;

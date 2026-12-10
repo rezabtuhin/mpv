@@ -2,8 +2,9 @@ pragma Singleton
 import QtQuick
 
 QtObject {
-    // Driven reactively from Main.qml via appSettings.darkTheme (defaults to Device theme)
+    // Driven reactively from Main.qml via appSettings.darkTheme & appSettings.accentColor
     property bool isDark: true
+    property string customAccent: ""
 
     // Core Adaptive Surface Palette (Dark: Obsidian Cinema; Light: Alabaster Studio)
     readonly property color canvas: isDark ? "#101114" : "#F7F8FA"
@@ -22,10 +23,14 @@ QtObject {
     readonly property color muted: isDark ? "#8E94A0" : "#646D80"
     readonly property color subtle: isDark ? "#5F6572" : "#8D96A8"
 
-    // Playback & Primary CTA Accent (used deliberately & sparingly)
-    readonly property color accent: isDark ? "#E5383B" : "#DC2626"
-    readonly property color accentHover: isDark ? "#F2494C" : "#B91C1C"
-    readonly property color accentMuted: isDark ? "#33E5383B" : "#1CDC2626"
+    // Playback & Primary CTA Accent (user-customizable; defaults to Theater Vermilion)
+    readonly property bool hasCustomAccent: customAccent.length > 0
+    readonly property color accent: hasCustomAccent ? Qt.color(customAccent) : (isDark ? "#E5383B" : "#DC2626")
+    readonly property color accentHover: hasCustomAccent
+        ? (isDark ? Qt.lighter(accent, 1.14) : Qt.darker(accent, 1.14))
+        : (isDark ? "#F2494C" : "#B91C1C")
+    readonly property color accentMuted: Qt.rgba(accent.r, accent.g, accent.b, isDark ? 0.22 : 0.13)
+    readonly property color onAccent: (0.299 * accent.r + 0.587 * accent.g + 0.114 * accent.b) > 0.64 ? "#111318" : "#FFFFFF"
     readonly property color closeHover: "#E81123"
     readonly property color closePressed: "#B91120"
 

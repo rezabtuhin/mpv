@@ -83,7 +83,7 @@ Item {
                         name: root.isPlaying ? "pause" : "play"
                         width: 18
                         height: 18
-                        color: "#FFFFFF"
+                        color: Theme.onAccent
                     }
                 }
             }

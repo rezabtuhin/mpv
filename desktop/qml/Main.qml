@@ -24,6 +24,11 @@ Window {
         property: "isDark"
         value: appSettings.darkTheme
     }
+    Binding {
+        target: Theme
+        property: "customAccent"
+        value: appSettings.accentColor
+    }
 
     property int lastNormalWidth: appSettings.windowWidth
     property int lastNormalHeight: appSettings.windowHeight
@@ -76,6 +81,7 @@ Window {
 
     Component.onCompleted: {
         Theme.isDark = appSettings.darkTheme
+        Theme.customAccent = appSettings.accentColor
         if (appSettings.windowMaximized) {
             windowHelper.toggleMaximize(appWindow)
         }

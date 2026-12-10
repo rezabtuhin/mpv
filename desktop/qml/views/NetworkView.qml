@@ -103,7 +103,7 @@ SmoothScrollView {
                         Text {
                             anchors.centerIn: parent
                             text: "Play stream"
-                            color: netInput.text.trim().length > 0 ? "#FFFFFF" : Theme.subtle
+                            color: netInput.text.trim().length > 0 ? Theme.onAccent : Theme.subtle
                             font.family: Theme.fontBody
                             font.pixelSize: 14
                             font.weight: Font.DemiBold

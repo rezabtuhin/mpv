@@ -142,10 +142,10 @@ SmoothScrollView {
                     id: shRow
                     anchors.centerIn: parent
                     spacing: 8
-                    IconGlyph { name: "shuffle"; width: 15; height: 15; color: "#FFFFFF" }
+                    IconGlyph { name: "shuffle"; width: 15; height: 15; color: Theme.onAccent }
                     Text {
                         text: "Shuffle and play"
-                        color: "#FFFFFF"
+                        color: Theme.onAccent
                         font.family: Theme.fontBody
                         font.pixelSize: 13
                         font.weight: Font.DemiBold

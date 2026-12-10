@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import "../components"
 
@@ -187,7 +188,7 @@ SmoothScrollView {
                                             width: 11
                                             height: 11
                                             strokeWidth: 2.2
-                                            color: "#FFFFFF"
+                                            color: Theme.onAccent
                                         }
                                     }
                                 }
@@ -202,6 +203,245 @@ SmoothScrollView {
                             }
                         }
                     }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                height: 1
+                color: Theme.hairline
+            }
+
+            // Custom Accent Color Selector (presets + native ColorDialog + hex input + reset)
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                ColorDialog {
+                    id: accentColorDialog
+                    title: "Choose accent color"
+                    selectedColor: Theme.accent
+                    onAccepted: {
+                        appSettings.accentColor = selectedColor.toString()
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+
+                    Column {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Text {
+                            text: "Accent color"
+                            color: Theme.ink
+                            font.family: Theme.fontBody
+                            font.pixelSize: 14
+                            font.weight: Font.Medium
+                        }
+                        Text {
+                            text: "Customize buttons, highlights, active indicators, and the video seekbar."
+                            color: Theme.muted
+                            font.family: Theme.fontBody
+                            font.pixelSize: 12
+                            wrapMode: Text.WordWrap
+                            width: parent.width
+                        }
+                    }
+
+                    SmallBtn {
+                        visible: appSettings.accentColor.length > 0
+                        label: "Reset"
+                        onClicked: appSettings.accentColor = ""
+                    }
+                }
+
+                // Curated circular swatches
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Repeater {
+                        model: [
+                            { hex: "",        swatch: Theme.isDark ? "#E5383B" : "#DC2626", name: "Default" },
+                            { hex: "#F97316", swatch: "#F97316", name: "Orange" },
+                            { hex: "#EAB308", swatch: "#EAB308", name: "Amber" },
+                            { hex: "#10B981", swatch: "#10B981", name: "Emerald" },
+                            { hex: "#06B6D4", swatch: "#06B6D4", name: "Cyan" },
+                            { hex: "#3B82F6", swatch: "#3B82F6", name: "Blue" },
+                            { hex: "#6366F1", swatch: "#6366F1", name: "Indigo" },
+                            { hex: "#A855F7", swatch: "#A855F7", name: "Violet" },
+                            { hex: "#EC4899", swatch: "#EC4899", name: "Pink" }
+                        ]
+
+                        delegate: Item {
+                            id: swItem
+                            readonly property bool isSel: appSettings.accentColor.toUpperCase() === modelData.hex
+                            readonly property color swCol: Qt.color(modelData.swatch)
+                            readonly property color checkCol: (0.299 * swCol.r + 0.587 * swCol.g + 0.114 * swCol.b) > 0.64 ? "#111318" : "#FFFFFF"
+                            width: 34
+                            height: 34
+
+                            // Outer selection ring
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 17
+                                color: "transparent"
+                                border.width: swItem.isSel ? 2 : 0
+                                border.color: swItem.swCol
+                            }
+
+                            // Inner color circle
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: swItem.isSel ? 24 : 28
+                                height: width
+                                radius: width / 2
+                                color: swItem.swCol
+                                scale: swArea.pressed ? 0.90 : (swArea.containsMouse ? 1.08 : 1.0)
+                                Behavior on width { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                                Behavior on scale { NumberAnimation { duration: 95; easing.type: Easing.OutCubic } }
+
+                                IconGlyph {
+                                    anchors.centerIn: parent
+                                    visible: swItem.isSel
+                                    name: "check"
+                                    width: 13
+                                    height: 13
+                                    strokeWidth: 2.4
+                                    color: swItem.checkCol
+                                }
+                            }
+
+                            MouseArea {
+                                id: swArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: appSettings.accentColor = modelData.hex
+                            }
+                        }
+                    }
+                }
+
+                // Custom Color Picker Dialog trigger + Direct Hex Input
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Rectangle {
+                        Layout.preferredWidth: customPickRow.implicitWidth + 24
+                        Layout.preferredHeight: 34
+                        radius: Theme.radiusControl
+                        color: cpArea.containsMouse ? Theme.panelHover : Theme.canvas
+                        border.width: 1
+                        border.color: Theme.hairlineStrong
+                        Behavior on color { ColorAnimation { duration: 110 } }
+
+                        RowLayout {
+                            id: customPickRow
+                            anchors.centerIn: parent
+                            spacing: 8
+
+                            Rectangle {
+                                Layout.preferredWidth: 14
+                                Layout.preferredHeight: 14
+                                radius: 7
+                                color: Theme.accent
+                                border.width: 1
+                                border.color: Theme.hairlineStrong
+                            }
+
+                            Text {
+                                text: "Custom color…"
+                                color: Theme.ink
+                                font.family: Theme.fontBody
+                                font.pixelSize: 13
+                                font.weight: Font.Medium
+                            }
+                        }
+
+                        MouseArea {
+                            id: cpArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                accentColorDialog.selectedColor = Theme.accent
+                                accentColorDialog.open()
+                            }
+                        }
+                    }
+
+                    // Inline #RRGGBB hex editor
+                    Rectangle {
+                        Layout.preferredWidth: 124
+                        Layout.preferredHeight: 34
+                        radius: Theme.radiusControl
+                        color: Theme.canvas
+                        border.width: 1
+                        border.color: hexInput.activeFocus ? Theme.accent : Theme.hairlineStrong
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 6
+
+                            Text {
+                                text: "#"
+                                color: Theme.muted
+                                font.family: Theme.fontMono
+                                font.pixelSize: 13
+                                font.weight: Font.Medium
+                            }
+
+                            TextInput {
+                                id: hexInput
+                                Layout.fillWidth: true
+                                color: Theme.ink
+                                selectionColor: Theme.accent
+                                selectedTextColor: Theme.onAccent
+                                font.family: Theme.fontMono
+                                font.pixelSize: 13
+                                maximumLength: 7
+                                verticalAlignment: TextInput.AlignVCenter
+                                clip: true
+                                text: Theme.accent.toString().replace("#", "").toUpperCase()
+                                Connections {
+                                    target: appSettings
+                                    function onThemeChanged() {
+                                        if (!hexInput.activeFocus) {
+                                            hexInput.text = Theme.accent.toString().replace("#", "").toUpperCase()
+                                        }
+                                    }
+                                }
+                                onTextEdited: {
+                                    var clean = text.replace(/[^0-9a-fA-F]/g, "").toUpperCase()
+                                    if (clean.length === 6) {
+                                        appSettings.accentColor = "#" + clean
+                                    }
+                                }
+                                onAccepted: {
+                                    var clean = text.replace(/[^0-9a-fA-F]/g, "").toUpperCase()
+                                    if (clean.length === 6) {
+                                        appSettings.accentColor = "#" + clean
+                                    } else {
+                                        text = Theme.accent.toString().replace("#", "").toUpperCase()
+                                    }
+                                    focus = false
+                                }
+                                onActiveFocusChanged: {
+                                    if (!activeFocus) {
+                                        text = Theme.accent.toString().replace("#", "").toUpperCase()
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
                 }
             }
         }
