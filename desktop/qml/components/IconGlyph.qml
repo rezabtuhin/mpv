@@ -37,8 +37,8 @@ Item {
         "volume": "M4 9.5h4l5-4v13l-5-4H4v-5z M16.5 8.5a5 5 0 0 1 0 7 M19 6a8.5 8.5 0 0 1 0 12",
         "volume-low": "M4 9.5h4l5-4v13l-5-4H4v-5z M16.5 9.5a3.5 3.5 0 0 1 0 5",
         "volume-mute": "M4 9.5h4l5-4v13l-5-4H4v-5z M16 9l5 6 M21 9l-5 6",
-        "skip-back-10": "M7.5 7.5L4.5 4.5 M4.5 4.5V8.5 M4.5 4.5H8.5 M5.2 9.5A7.5 7.5 0 1 0 12 4.5",
-        "skip-fwd-10": "M16.5 7.5L19.5 4.5 M19.5 4.5V8.5 M19.5 4.5H15.5 M18.8 9.5A7.5 7.5 0 1 1 12 4.5",
+        "skip-back-10": "M9.57 15.41 L12.17 24.05 L20.81 21.44 M26.93 41.41 V23 L26.77 22.93 C26.77 22.93 24.19 26.62 22.6 27.71 M37.89 22.52 H37.90 A5.7 5.7 0 0 1 43.60 28.22 V35.71 A5.7 5.7 0 0 1 37.90 41.41 H37.89 A5.7 5.7 0 0 1 32.19 35.71 V28.22 A5.7 5.7 0 0 1 37.89 22.52 Z M12.14 23.94 a21.91 21.91 0 1 1 -0.91 13.25",
+        "skip-fwd-10": "M23.93 41.41 V23 L23.77 22.93 C23.77 22.93 21.19 26.62 19.6 27.71 M34.89 22.52 H34.90 A5.7 5.7 0 0 1 40.60 28.22 V35.71 A5.7 5.7 0 0 1 34.90 41.41 H34.89 A5.7 5.7 0 0 1 29.19 35.71 V28.22 A5.7 5.7 0 0 1 34.89 22.52 Z M54.43 15.41 L51.83 24.05 L43.19 21.44 M51.86 23.94 a21.91 21.91 0 1 0 0.91 13.25",
         "prev": "M6 6v12 M18 6l-9 6 9 6V6z",
         "next": "M18 6v12 M6 6l9 6-9 6V6z",
         "subtitles": "M3 6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-11z M7 13h4 M13 13h4 M7 16h7",
@@ -66,6 +66,7 @@ Item {
 
     readonly property bool isFillIcon: filled || (fillPaths[name] !== undefined)
     readonly property string svgData: isFillIcon ? (fillPaths[name] || strokePaths[name] || "") : (strokePaths[name] || "")
+    readonly property real viewBoxSize: (name === "skip-back-10" || name === "skip-fwd-10") ? 64.0 : 24.0
 
     Shape {
         anchors.fill: parent
@@ -73,13 +74,13 @@ Item {
         layer.enabled: false
 
         transform: Scale {
-            xScale: root.width / 24.0
-            yScale: root.height / 24.0
+            xScale: root.width / root.viewBoxSize
+            yScale: root.height / root.viewBoxSize
         }
 
         ShapePath {
             strokeColor: root.isFillIcon ? "transparent" : root.color
-            strokeWidth: root.isFillIcon ? 0 : root.strokeWidth
+            strokeWidth: root.isFillIcon ? 0 : (root.strokeWidth * root.viewBoxSize / 24.0)
             fillColor: root.isFillIcon ? root.color : "transparent"
             capStyle: ShapePath.RoundCap
             joinStyle: ShapePath.RoundJoin

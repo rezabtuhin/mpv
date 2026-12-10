@@ -562,26 +562,78 @@ Item {
                     onClicked: mpv.togglePause()
                 }
 
-                // -10s / +10s Netflix-style skip buttons with crisp centered 10 badge
+                // -10s / +10s skip buttons using custom vector icons
                 Rectangle {
-                    Layout.preferredWidth: 40; Layout.preferredHeight: 36; radius: Theme.radiusControl
+                    Layout.preferredWidth: 38; Layout.preferredHeight: 36; radius: Theme.radiusControl
                     color: sb10Area.containsMouse ? "#26FFFFFF" : "transparent"
                     scale: sb10Area.pressed ? 0.90 : (sb10Area.containsMouse ? 1.06 : 1.0)
                     Behavior on color { ColorAnimation { duration: 110 } }
                     Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
-                    IconGlyph { anchors.centerIn: parent; name: "skip-back-10"; width: 24; height: 24; strokeWidth: 1.7; color: "#FFFFFF" }
-                    Text { anchors.centerIn: parent; anchors.verticalCenterOffset: 1; text: "10"; color: "#FFFFFF"; font.family: Theme.fontBody; font.pixelSize: 9; font.weight: Font.Bold }
-                    MouseArea { id: sb10Area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: mpv.seekRelative(-10) }
+
+                    IconGlyph {
+                        id: sb10Icon
+                        anchors.centerIn: parent
+                        name: "skip-back-10"
+                        width: 26
+                        height: 26
+                        strokeWidth: 1.32
+                        color: sb10Area.pressed ? Theme.accent : (sb10Area.containsMouse ? "#FFFFFF" : Theme.ink)
+                        Behavior on color { ColorAnimation { duration: 110 } }
+
+                        SequentialAnimation on rotation {
+                            id: sb10Kick
+                            running: false
+                            NumberAnimation { to: -14; duration: 85; easing.type: Easing.OutQuad }
+                            NumberAnimation { to: 0; duration: 150; easing.type: Easing.OutCubic }
+                        }
+                    }
+
+                    MouseArea {
+                        id: sb10Area
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            sb10Kick.restart()
+                            mpv.seekRelative(-10)
+                        }
+                    }
                 }
                 Rectangle {
-                    Layout.preferredWidth: 40; Layout.preferredHeight: 36; radius: Theme.radiusControl
+                    Layout.preferredWidth: 38; Layout.preferredHeight: 36; radius: Theme.radiusControl
                     color: sf10Area.containsMouse ? "#26FFFFFF" : "transparent"
                     scale: sf10Area.pressed ? 0.90 : (sf10Area.containsMouse ? 1.06 : 1.0)
                     Behavior on color { ColorAnimation { duration: 110 } }
                     Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
-                    IconGlyph { anchors.centerIn: parent; name: "skip-fwd-10"; width: 24; height: 24; strokeWidth: 1.7; color: "#FFFFFF" }
-                    Text { anchors.centerIn: parent; anchors.verticalCenterOffset: 1; text: "10"; color: "#FFFFFF"; font.family: Theme.fontBody; font.pixelSize: 9; font.weight: Font.Bold }
-                    MouseArea { id: sf10Area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: mpv.seekRelative(10) }
+
+                    IconGlyph {
+                        id: sf10Icon
+                        anchors.centerIn: parent
+                        name: "skip-fwd-10"
+                        width: 26
+                        height: 26
+                        strokeWidth: 1.32
+                        color: sf10Area.pressed ? Theme.accent : (sf10Area.containsMouse ? "#FFFFFF" : Theme.ink)
+                        Behavior on color { ColorAnimation { duration: 110 } }
+
+                        SequentialAnimation on rotation {
+                            id: sf10Kick
+                            running: false
+                            NumberAnimation { to: 14; duration: 85; easing.type: Easing.OutQuad }
+                            NumberAnimation { to: 0; duration: 150; easing.type: Easing.OutCubic }
+                        }
+                    }
+
+                    MouseArea {
+                        id: sf10Area
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            sf10Kick.restart()
+                            mpv.seekRelative(10)
+                        }
+                    }
                 }
 
                 // Prev / Next in Queue
