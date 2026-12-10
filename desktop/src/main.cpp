@@ -25,6 +25,7 @@ int main(int argc, char *argv[])
     QGuiApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("mpv-desktop"));
     app.setApplicationName(QStringLiteral("mpv"));
+    app.setApplicationDisplayName(QStringLiteral("Rez Player"));
     app.setApplicationVersion(QStringLiteral(MPV_DESKTOP_VERSION));
     app.setDesktopFileName(QStringLiteral("mpv-desktop"));
     app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/MpvDesktop/assets/app-icon.png")));
@@ -33,7 +34,7 @@ int main(int argc, char *argv[])
     std::setlocale(LC_NUMERIC, "C");
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("Modern desktop media player powered by libmpv"));
+    parser.setApplicationDescription(QStringLiteral("Rez Player — modern desktop media player powered by libmpv"));
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addPositionalArgument(QStringLiteral("media"), QStringLiteral("Media file(s) or URL(s) to play"), QStringLiteral("[media...]"));

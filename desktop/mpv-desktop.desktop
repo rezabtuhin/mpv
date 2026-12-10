@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=mpv Desktop
+Name=Rez Player
 GenericName=Media Player
 Comment=Modern desktop media player powered by libmpv
 Exec=/home/snacks/Documents/Codes/mpv/desktop/build/mpv-desktop %U

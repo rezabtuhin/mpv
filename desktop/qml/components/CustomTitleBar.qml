@@ -5,12 +5,15 @@ import QtQuick.Window
 Rectangle {
     id: root
     property Window targetWindow: null
-    property string titleText: "mpv"
+    property string titleText: "Rez Player"
     property bool showBackButton: false
+    property bool showSidebarToggle: true
+    property bool sidebarCollapsed: false
     property bool transparentMode: false
     property bool isMaximized: targetWindow ? (targetWindow.visibility === Window.Maximized) : false
 
     signal backClicked()
+    signal sidebarToggleClicked()
 
     height: Theme.titleBarHeight
     color: transparentMode ? "transparent" : (targetWindow && !targetWindow.active ? Theme.chromeInactive : Theme.chrome)
@@ -51,19 +54,64 @@ Rectangle {
         }
     }
 
+    // Centered app title (true geometric horizontal center of the window)
+    Text {
+        anchors.centerIn: parent
+        width: Math.min(implicitWidth, Math.max(80, parent.width - 280))
+        horizontalAlignment: Text.AlignHCenter
+        text: root.titleText
+        color: targetWindow && !targetWindow.active && !root.transparentMode ? Theme.muted : Theme.ink
+        font.family: Theme.fontDisplay
+        font.pixelSize: 14
+        font.weight: Font.DemiBold
+        elide: Text.ElideRight
+    }
+
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 10
-        anchors.rightMargin: 0
+        anchors.leftMargin: 16
+        anchors.rightMargin: 8
         spacing: 8
 
-        // Back button (returns from Theater to Library or parent folder)
+        // ChatGPT-style sidebar toggle button (aligned dead-center above Sidebar icon column)
+        Rectangle {
+            visible: root.showSidebarToggle
+            Layout.alignment: Qt.AlignVCenter
+            Layout.preferredWidth: 32
+            Layout.preferredHeight: 32
+            radius: 16
+            color: sbToggleArea.pressed ? "#2EFFFFFF" : (sbToggleArea.containsMouse ? "#1EFFFFFF" : "transparent")
+            scale: sbToggleArea.pressed ? 0.90 : 1.0
+            Behavior on color { ColorAnimation { duration: 120 } }
+            Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+            IconGlyph {
+                anchors.centerIn: parent
+                name: root.sidebarCollapsed ? "sidebar-closed" : "sidebar-open"
+                width: 18
+                height: 18
+                strokeWidth: 1.75
+                color: sbToggleArea.containsMouse ? "#FFFFFF" : Theme.inkSoft
+                Behavior on color { ColorAnimation { duration: 120 } }
+            }
+
+            MouseArea {
+                id: sbToggleArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.sidebarToggleClicked()
+            }
+        }
+
+        // Back button (optional)
         Rectangle {
             visible: root.showBackButton
+            Layout.alignment: Qt.AlignVCenter
             Layout.preferredWidth: 32
-            Layout.preferredHeight: 28
-            radius: Theme.radiusControl
-            color: backArea.containsMouse ? Theme.panelHover : "transparent"
+            Layout.preferredHeight: 32
+            radius: 16
+            color: backArea.containsMouse ? "#1EFFFFFF" : "transparent"
 
             IconGlyph {
                 anchors.centerIn: parent
@@ -82,73 +130,67 @@ Rectangle {
             }
         }
 
-        // App logo icon
-        Image {
-            Layout.leftMargin: root.showBackButton ? 0 : 4
-            Layout.preferredWidth: 22
-            Layout.preferredHeight: 22
-            source: "qrc:/qt/qml/MpvDesktop/assets/app-icon-tight.png"
-            fillMode: Image.PreserveAspectFit
-            smooth: true
-            mipmap: true
-        }
-
-        Text {
-            text: root.titleText
-            color: targetWindow && !targetWindow.active && !root.transparentMode ? Theme.muted : Theme.ink
-            font.family: Theme.fontBody
-            font.pixelSize: 13
-            font.weight: Font.Medium
-            elide: Text.ElideRight
-            Layout.fillWidth: true
-            Layout.maximumWidth: 680
-        }
-
         Item { Layout.fillWidth: true }
 
-        // Window control buttons (matching VSCodium Dark 2026 restraint & red close hover)
+        // Window control buttons (crisp geometry + circular rounded hover)
         Row {
-            spacing: 0
-            Layout.fillHeight: true
+            spacing: 4
+            Layout.alignment: Qt.AlignVCenter
 
             // Minimize
             Rectangle {
-                width: 46
-                height: root.height
-                color: minArea.pressed ? "#22FFFFFF" : (minArea.containsMouse ? "#14FFFFFF" : "transparent")
+                width: 32
+                height: 32
+                radius: 16
+                color: minArea.pressed ? "#2EFFFFFF" : (minArea.containsMouse ? "#1EFFFFFF" : "transparent")
+                scale: minArea.pressed ? 0.90 : 1.0
+                Behavior on color { ColorAnimation { duration: 120 } }
+                Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
                 IconGlyph {
                     anchors.centerIn: parent
                     name: "minimize"
-                    width: 13
-                    height: 13
-                    strokeWidth: 1.5
-                    color: minArea.containsMouse ? Theme.ink : Theme.inkSoft
+                    width: 18
+                    height: 18
+                    strokeWidth: 2.35
+                    sharp: true
+                    color: minArea.containsMouse ? "#FFFFFF" : Theme.inkSoft
+                    Behavior on color { ColorAnimation { duration: 120 } }
                 }
                 MouseArea {
                     id: minArea
                     anchors.fill: parent
                     hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: if (targetWindow) targetWindow.showMinimized()
                 }
             }
 
             // Maximize / Restore
             Rectangle {
-                width: 46
-                height: root.height
-                color: maxArea.pressed ? "#22FFFFFF" : (maxArea.containsMouse ? "#14FFFFFF" : "transparent")
+                width: 32
+                height: 32
+                radius: 16
+                color: maxArea.pressed ? "#2EFFFFFF" : (maxArea.containsMouse ? "#1EFFFFFF" : "transparent")
+                scale: maxArea.pressed ? 0.90 : 1.0
+                Behavior on color { ColorAnimation { duration: 120 } }
+                Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
                 IconGlyph {
                     anchors.centerIn: parent
                     name: root.isMaximized ? "restore" : "maximize"
-                    width: 12
-                    height: 12
-                    strokeWidth: 1.5
-                    color: maxArea.containsMouse ? Theme.ink : Theme.inkSoft
+                    width: 18
+                    height: 18
+                    strokeWidth: 2.35
+                    sharp: true
+                    color: maxArea.containsMouse ? "#FFFFFF" : Theme.inkSoft
+                    Behavior on color { ColorAnimation { duration: 120 } }
                 }
                 MouseArea {
                     id: maxArea
                     anchors.fill: parent
                     hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         if (!targetWindow) return
                         if (windowHelper.isFullscreen(targetWindow)) {
@@ -162,21 +204,29 @@ Rectangle {
 
             // Close
             Rectangle {
-                width: 46
-                height: root.height
+                width: 32
+                height: 32
+                radius: 16
                 color: closeArea.pressed ? Theme.closePressed : (closeArea.containsMouse ? Theme.closeHover : "transparent")
+                scale: closeArea.pressed ? 0.90 : 1.0
+                Behavior on color { ColorAnimation { duration: 120 } }
+                Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
                 IconGlyph {
                     anchors.centerIn: parent
                     name: "close"
-                    width: 13
-                    height: 13
-                    strokeWidth: 1.5
+                    width: 18
+                    height: 18
+                    strokeWidth: 2.35
+                    sharp: true
                     color: closeArea.containsMouse ? "#FFFFFF" : Theme.inkSoft
+                    Behavior on color { ColorAnimation { duration: 120 } }
                 }
                 MouseArea {
                     id: closeArea
                     anchors.fill: parent
                     hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: if (targetWindow) targetWindow.close()
                 }
             }

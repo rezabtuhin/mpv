@@ -35,33 +35,6 @@ Rectangle {
         anchors.margins: 10
         spacing: 6
 
-        // Collapse toggle button (exact 44x38 match with NavItem in collapsed mode)
-        Rectangle {
-            Layout.preferredWidth: 44
-            Layout.preferredHeight: 38
-            radius: Theme.radiusControl
-            color: collapseArea.containsMouse ? Theme.panelHover : "transparent"
-            scale: collapseArea.pressed ? 0.96 : 1.0
-            Behavior on color { ColorAnimation { duration: Theme.animFast } }
-            Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
-
-            IconGlyph {
-                anchors.centerIn: parent
-                name: "menu"
-                width: 17
-                height: 17
-                color: collapseArea.containsMouse ? Theme.ink : Theme.inkSoft
-            }
-
-            MouseArea {
-                id: collapseArea
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.collapsed = !root.collapsed
-            }
-        }
-
         // Search input
         Rectangle {
             visible: !root.collapsed

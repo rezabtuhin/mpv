@@ -14,7 +14,7 @@ Window {
     height: appSettings.windowHeight
     minimumWidth: 820
     minimumHeight: 540
-    title: mpv.hasMedia ? (mpv.mediaTitle + " — mpv") : "mpv"
+    title: mpv.hasMedia ? (mpv.mediaTitle + " — Rez Player") : "Rez Player"
     color: Theme.canvas
     flags: Qt.Window | Qt.FramelessWindowHint
 
@@ -171,8 +171,14 @@ Window {
         CustomTitleBar {
             Layout.fillWidth: true
             targetWindow: appWindow
-            titleText: "mpv"
+            titleText: "Rez Player"
             showBackButton: false
+            showSidebarToggle: true
+            sidebarCollapsed: sidebar.collapsed
+            onSidebarToggleClicked: {
+                sidebar.collapsed = !sidebar.collapsed
+                saveWindowTimer.restart()
+            }
         }
 
         RowLayout {

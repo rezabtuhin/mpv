@@ -246,7 +246,7 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            height: 48
+            height: Theme.titleBarHeight
             acceptedButtons: Qt.LeftButton
             property point pressPos: Qt.point(0, 0)
             property bool dragStarted: false
@@ -274,10 +274,10 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.leftMargin: 14
-            anchors.rightMargin: targetWindow && targetWindow.visibility === Window.FullScreen ? 14 : 0
-            height: 48
-            spacing: 10
+            anchors.leftMargin: 10
+            anchors.rightMargin: targetWindow && targetWindow.visibility === Window.FullScreen ? 14 : 8
+            height: Theme.titleBarHeight
+            spacing: 8
 
             // Down-arrow button to collapse Theater back to previous Library page
             Rectangle {
@@ -312,7 +312,7 @@ Item {
             Text {
                 Layout.alignment: Qt.AlignVCenter
                 Layout.fillWidth: true
-                text: mpv.mediaTitle || "mpv"
+                text: mpv.mediaTitle || "Rez Player"
                 color: "#FFFFFF"
                 font.family: Theme.fontDisplay
                 font.pixelSize: 16
@@ -320,38 +320,47 @@ Item {
                 elide: Text.ElideRight
             }
 
-            // Window controls (shown in windowed Theater mode)
+            // Window controls (shown in windowed Theater mode, crisp geometry + circular rounded hover)
             Row {
                 visible: !targetWindow || targetWindow.visibility !== Window.FullScreen
-                Layout.alignment: Qt.AlignTop
-                spacing: 0
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 4
 
                 Rectangle {
-                    width: 46; height: Theme.titleBarHeight
-                    color: tMinArea.containsMouse ? "#22FFFFFF" : "transparent"
-                    IconGlyph { anchors.centerIn: parent; name: "minimize"; width: 13; height: 13; strokeWidth: 1.5; color: "#FFFFFF" }
-                    MouseArea { id: tMinArea; anchors.fill: parent; hoverEnabled: true; onClicked: if (targetWindow) targetWindow.showMinimized() }
+                    width: 32; height: 32; radius: 16
+                    color: tMinArea.pressed ? "#38FFFFFF" : (tMinArea.containsMouse ? "#26FFFFFF" : "transparent")
+                    scale: tMinArea.pressed ? 0.90 : 1.0
+                    Behavior on color { ColorAnimation { duration: 120 } }
+                    Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    IconGlyph { anchors.centerIn: parent; name: "minimize"; width: 18; height: 18; strokeWidth: 2.35; sharp: true; color: "#FFFFFF" }
+                    MouseArea { id: tMinArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (targetWindow) targetWindow.showMinimized() }
                 }
                 Rectangle {
-                    width: 46; height: Theme.titleBarHeight
-                    color: tMaxArea.containsMouse ? "#22FFFFFF" : "transparent"
+                    width: 32; height: 32; radius: 16
+                    color: tMaxArea.pressed ? "#38FFFFFF" : (tMaxArea.containsMouse ? "#26FFFFFF" : "transparent")
+                    scale: tMaxArea.pressed ? 0.90 : 1.0
+                    Behavior on color { ColorAnimation { duration: 120 } }
+                    Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                     IconGlyph {
                         anchors.centerIn: parent
                         name: targetWindow && targetWindow.visibility === Window.Maximized ? "restore" : "maximize"
-                        width: 12; height: 12; strokeWidth: 1.5; color: "#FFFFFF"
+                        width: 18; height: 18; strokeWidth: 2.35; sharp: true; color: "#FFFFFF"
                     }
                     MouseArea {
-                        id: tMaxArea; anchors.fill: parent; hoverEnabled: true
+                        id: tMaxArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             if (targetWindow) windowHelper.toggleMaximize(targetWindow)
                         }
                     }
                 }
                 Rectangle {
-                    width: 46; height: Theme.titleBarHeight
+                    width: 32; height: 32; radius: 16
                     color: tCloseArea.pressed ? Theme.closePressed : (tCloseArea.containsMouse ? Theme.closeHover : "transparent")
-                    IconGlyph { anchors.centerIn: parent; name: "close"; width: 13; height: 13; strokeWidth: 1.5; color: "#FFFFFF" }
-                    MouseArea { id: tCloseArea; anchors.fill: parent; hoverEnabled: true; onClicked: if (targetWindow) targetWindow.close() }
+                    scale: tCloseArea.pressed ? 0.90 : 1.0
+                    Behavior on color { ColorAnimation { duration: 120 } }
+                    Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    IconGlyph { anchors.centerIn: parent; name: "close"; width: 18; height: 18; strokeWidth: 2.35; sharp: true; color: "#FFFFFF" }
+                    MouseArea { id: tCloseArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (targetWindow) targetWindow.close() }
                 }
             }
         }
@@ -364,7 +373,7 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: root.drawerOpen ? 356 : 0
         anchors.bottom: parent.bottom
-        height: 152
+        height: 164
         opacity: root.hudVisible ? 1.0 : 0.0
         visible: opacity > 0.01
         Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
@@ -387,8 +396,8 @@ Item {
             anchors.bottom: parent.bottom
             anchors.leftMargin: 24
             anchors.rightMargin: 24
-            anchors.bottomMargin: 18
-            spacing: 10
+            anchors.bottomMargin: 20
+            spacing: 12
 
             // Interactive Scrubber + Hover Thumbnail Preview Popup
             Item {
@@ -552,19 +561,19 @@ Item {
             // Transport & Feature Buttons Row
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 6
+                spacing: 8
 
                 // Play / Pause
                 HudIconBtn {
                     iconName: mpv.paused ? "play" : "pause"
-                    iconSize: 22
-                    btnSize: 40
+                    iconSize: 26
+                    btnSize: 44
                     onClicked: mpv.togglePause()
                 }
 
                 // -10s / +10s skip buttons using custom vector icons
                 Rectangle {
-                    Layout.preferredWidth: 38; Layout.preferredHeight: 36; radius: Theme.radiusControl
+                    Layout.preferredWidth: 44; Layout.preferredHeight: 42; radius: Theme.radiusControl
                     color: sb10Area.containsMouse ? "#26FFFFFF" : "transparent"
                     scale: sb10Area.pressed ? 0.90 : (sb10Area.containsMouse ? 1.06 : 1.0)
                     Behavior on color { ColorAnimation { duration: 110 } }
@@ -574,8 +583,8 @@ Item {
                         id: sb10Icon
                         anchors.centerIn: parent
                         name: "skip-back-10"
-                        width: 26
-                        height: 26
+                        width: 31
+                        height: 31
                         strokeWidth: 1.32
                         color: sb10Area.pressed ? Theme.accent : (sb10Area.containsMouse ? "#FFFFFF" : Theme.ink)
                         Behavior on color { ColorAnimation { duration: 110 } }
@@ -600,7 +609,7 @@ Item {
                     }
                 }
                 Rectangle {
-                    Layout.preferredWidth: 38; Layout.preferredHeight: 36; radius: Theme.radiusControl
+                    Layout.preferredWidth: 44; Layout.preferredHeight: 42; radius: Theme.radiusControl
                     color: sf10Area.containsMouse ? "#26FFFFFF" : "transparent"
                     scale: sf10Area.pressed ? 0.90 : (sf10Area.containsMouse ? 1.06 : 1.0)
                     Behavior on color { ColorAnimation { duration: 110 } }
@@ -610,8 +619,8 @@ Item {
                         id: sf10Icon
                         anchors.centerIn: parent
                         name: "skip-fwd-10"
-                        width: 26
-                        height: 26
+                        width: 31
+                        height: 31
                         strokeWidth: 1.32
                         color: sf10Area.pressed ? Theme.accent : (sf10Area.containsMouse ? "#FFFFFF" : Theme.ink)
                         Behavior on color { ColorAnimation { duration: 110 } }
@@ -640,40 +649,40 @@ Item {
                 HudIconBtn {
                     visible: mpv.playlistCount > 1
                     iconName: "prev"
-                    iconSize: 17
+                    iconSize: 20
                     onClicked: mpv.previous()
                 }
                 HudIconBtn {
                     visible: mpv.playlistCount > 1
                     iconName: "next"
-                    iconSize: 17
+                    iconSize: 20
                     onClicked: mpv.next()
                 }
 
                 // Volume mute + inline slider
                 HudIconBtn {
                     iconName: mpv.muted || mpv.volume === 0 ? "volume-mute" : (mpv.volume < 50 ? "volume-low" : "volume")
-                    iconSize: 19
+                    iconSize: 22
                     onClicked: mpv.toggleMute()
                 }
 
                 Item {
-                    Layout.preferredWidth: 88
-                    Layout.preferredHeight: 24
+                    Layout.preferredWidth: 100
+                    Layout.preferredHeight: 28
 
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: parent.left
                         anchors.right: parent.right
-                        height: 4
-                        radius: 2
+                        height: 5
+                        radius: 2.5
                         color: "#44FFFFFF"
 
                         Rectangle {
                             anchors.left: parent.left
                             anchors.top: parent.top
                             anchors.bottom: parent.bottom
-                            radius: 2
+                            radius: 2.5
                             color: mpv.muted ? Theme.subtle : "#FFFFFF"
                             width: parent.width * Math.min(1.0, mpv.volume / 100.0)
                         }
@@ -694,7 +703,8 @@ Item {
                     text: mpv.formatTime(mpv.position) + " / " + mpv.formatTime(mpv.duration)
                     color: Theme.ink
                     font.family: Theme.fontMono
-                    font.pixelSize: 13
+                    font.pixelSize: 15
+                    font.weight: Font.Medium
                 }
 
                 Item { Layout.fillWidth: true }
@@ -708,8 +718,8 @@ Item {
 
                 // Speed Pill
                 Rectangle {
-                    Layout.preferredWidth: speedLbl.implicitWidth + 18
-                    Layout.preferredHeight: 32
+                    Layout.preferredWidth: speedLbl.implicitWidth + 20
+                    Layout.preferredHeight: 38
                     radius: Theme.radiusControl
                     color: (root.drawerOpen && root.activeDrawerTab === "speed")
                         ? Theme.accentMuted
@@ -723,8 +733,8 @@ Item {
                         text: Number(mpv.speed).toFixed(mpv.speed % 1 === 0 ? 0 : 2).replace(/\.?0+$/, "") + "x"
                         color: "#FFFFFF"
                         font.family: Theme.fontBody
-                        font.pixelSize: 13
-                        font.weight: Font.Medium
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
                     }
                     MouseArea {
                         id: speedArea
@@ -767,7 +777,7 @@ Item {
                 // Fullscreen toggle
                 HudIconBtn {
                     iconName: targetWindow && targetWindow.visibility === Window.FullScreen ? "exit-fullscreen" : "fullscreen"
-                    iconSize: 19
+                    iconSize: 22
                     onClicked: root.toggleFullscreen()
                 }
             }
@@ -776,8 +786,8 @@ Item {
 
     component HudIconBtn: Rectangle {
         property string iconName: ""
-        property int iconSize: 18
-        property int btnSize: 36
+        property int iconSize: 21
+        property int btnSize: 42
         property bool active: false
         property string tooltip: ""
         signal clicked()
