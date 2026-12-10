@@ -40,18 +40,36 @@ int main(int argc, char *argv[])
     parser.process(app);
 
     AppSettings settings;
-    MpvController mpv;
     MediaLibrary library;
+    MpvController mpv(settings.savedVolume(), settings.savedMuted());
     WindowHelper windowHelper;
 
+    mpv.setResumeEnabled(settings.resumePlayback());
+    mpv.setStateLookupCallback([&library](const QString &path) {
+        return library.playbackStateFor(path);
+    });
     mpv.applyEngineSettings(settings.toVariantMap());
 
     QObject::connect(&settings, &AppSettings::settingsChanged, &mpv, [&]() {
         mpv.applyEngineSettings(settings.toVariantMap());
     });
 
+    QObject::connect(&mpv, &MpvController::volumeChanged, &settings, [&]() {
+        settings.saveAudioState(mpv.volume(), mpv.muted());
+    });
+    QObject::connect(&mpv, &MpvController::mutedChanged, &settings, [&]() {
+        settings.saveAudioState(mpv.volume(), mpv.muted());
+    });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &settings, [&]() {
+        mpv.flushPlaybackState();
+        settings.saveAudioState(mpv.volume(), mpv.muted());
+        settings.sync();
+    });
+
     QObject::connect(&mpv, &MpvController::playbackProgress,
                      &library, &MediaLibrary::recordProgress);
+    QObject::connect(&mpv, &MpvController::playbackStateUpdated,
+                     &library, &MediaLibrary::savePlaybackState);
 
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("thumb"), new ThumbnailProvider(ThumbnailProvider::CardThumb));

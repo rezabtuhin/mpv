@@ -7,6 +7,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <QElapsedTimer>
+#include <functional>
 
 #include <mpv/client.h>
 
@@ -74,7 +75,7 @@ class MpvController : public QObject {
     Q_PROPERTY(QString mpvVersion READ mpvVersion CONSTANT)
 
 public:
-    explicit MpvController(QObject *parent = nullptr);
+    explicit MpvController(double initialVolume = 100.0, bool initialMuted = false, QObject *parent = nullptr);
     ~MpvController() override;
 
     mpv_handle *handle() const { return m_mpv; }
@@ -189,8 +190,13 @@ public:
     Q_INVOKABLE void takeScreenshot(bool includeSubtitles = true);
 
     Q_INVOKABLE void applyEngineSettings(const QVariantMap &settings);
+    Q_INVOKABLE void flushPlaybackState();
     Q_INVOKABLE void setProperty(const QString &name, const QVariant &value);
     Q_INVOKABLE void command(const QVariantList &args);
+
+    using StateLookupFn = std::function<QVariantMap(const QString &)>;
+    void setStateLookupCallback(StateLookupFn fn);
+    void setResumeEnabled(bool enabled);
 
     Q_INVOKABLE static QString formatTime(double seconds);
 
@@ -227,6 +233,7 @@ signals:
 
     void toastMessage(const QString &message);
     void playbackProgress(const QString &path, const QString &title, double position, double duration, bool isVideo);
+    void playbackStateUpdated(const QString &path, const QVariantMap &state);
     void fileStarted(const QString &path);
     void mpvEventsPending();
 
@@ -240,10 +247,21 @@ private:
     void updateChaptersFromNode(const mpv_node *node);
     void updatePlaylistFromNode(const mpv_node *node);
     void updateMetadataFromNode(const mpv_node *node);
+    void handleOnLoadHook();
+    void handleOnPreloadedHook();
+    void syncLoadedStateFromMpv();
+    QVariantMap capturePlaybackState(bool queryLiveTime = false);
+    void savePlaybackStateNow(bool queryLiveTime = false);
     void emitProgressNow();
     static QVariant nodeToVariant(const mpv_node *node);
 
     mpv_handle *m_mpv = nullptr;
+    StateLookupFn m_stateLookup;
+    bool m_resumeEnabled = true;
+    bool m_defaultDeband = false;
+    bool m_fileLoaded = false;
+    bool m_restoringFile = false;
+    QVariantMap m_pendingState;
 
     bool m_paused = false;
     bool m_idleActive = true;

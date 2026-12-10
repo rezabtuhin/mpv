@@ -24,6 +24,14 @@ class AppSettings : public QObject {
     Q_PROPERTY(QString ytdlMaxRes READ ytdlMaxRes WRITE setYtdlMaxRes NOTIFY settingsChanged)
     Q_PROPERTY(bool autoOpenTheater READ autoOpenTheater WRITE setAutoOpenTheater NOTIFY settingsChanged)
 
+    // Session persistence (window geometry & audio state — saved silently without re-applying engine profiles)
+    Q_PROPERTY(int windowWidth READ windowWidth CONSTANT)
+    Q_PROPERTY(int windowHeight READ windowHeight CONSTANT)
+    Q_PROPERTY(bool windowMaximized READ windowMaximized CONSTANT)
+    Q_PROPERTY(bool sidebarCollapsed READ sidebarCollapsed CONSTANT)
+    Q_PROPERTY(double savedVolume READ savedVolume CONSTANT)
+    Q_PROPERTY(bool savedMuted READ savedMuted CONSTANT)
+
 public:
     explicit AppSettings(QObject *parent = nullptr);
 
@@ -68,6 +76,17 @@ public:
 
     bool autoOpenTheater() const;
     void setAutoOpenTheater(bool v);
+
+    int windowWidth() const;
+    int windowHeight() const;
+    bool windowMaximized() const;
+    bool sidebarCollapsed() const;
+    double savedVolume() const;
+    bool savedMuted() const;
+
+    Q_INVOKABLE void saveWindowState(int width, int height, bool maximized, bool sidebarCollapsed);
+    Q_INVOKABLE void saveAudioState(double volume, bool muted);
+    Q_INVOKABLE void sync();
 
     Q_INVOKABLE QVariantMap toVariantMap() const;
     Q_INVOKABLE void resetDefaults();

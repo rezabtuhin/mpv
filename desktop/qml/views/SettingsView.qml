@@ -41,7 +41,7 @@ SmoothScrollView {
 
             ToggleRow {
                 title: "Resume playback"
-                description: "Automatically continue videos from where you left off."
+                description: "Restore exact position, audio/subtitle tracks, speed, and picture settings where you left off."
                 checked: appSettings.resumePlayback
                 onToggled: (v) => appSettings.resumePlayback = v
             }

@@ -250,8 +250,7 @@ SmoothScrollView {
                     thumbSource: modelData.thumbUrl
                     progress: modelData.progress
                     isPlaying: mpv.currentPath === modelData.path && !mpv.paused
-                    onClicked: root.playMedia(modelData.path,
-                        appSettings.resumePlayback ? modelData.lastPosition : 0)
+                    onClicked: root.playMedia(modelData.path, 0)
                     onQueueClicked: root.enqueueMedia(modelData.path)
                 }
             }

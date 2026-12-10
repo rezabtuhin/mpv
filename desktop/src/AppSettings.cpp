@@ -48,6 +48,34 @@ void AppSettings::setYtdlMaxRes(const QString &v) { if (ytdlMaxRes() != v) { m_s
 bool AppSettings::autoOpenTheater() const { return m_settings.value(QStringLiteral("general/autoOpenTheater"), true).toBool(); }
 void AppSettings::setAutoOpenTheater(bool v) { if (autoOpenTheater() != v) { m_settings.setValue(QStringLiteral("general/autoOpenTheater"), v); emit settingsChanged(); } }
 
+int AppSettings::windowWidth() const { return qBound(820, m_settings.value(QStringLiteral("session/windowWidth"), 1280).toInt(), 7680); }
+int AppSettings::windowHeight() const { return qBound(540, m_settings.value(QStringLiteral("session/windowHeight"), 780).toInt(), 4320); }
+bool AppSettings::windowMaximized() const { return m_settings.value(QStringLiteral("session/windowMaximized"), false).toBool(); }
+bool AppSettings::sidebarCollapsed() const { return m_settings.value(QStringLiteral("session/sidebarCollapsed"), false).toBool(); }
+double AppSettings::savedVolume() const { return qBound(0.0, m_settings.value(QStringLiteral("session/volume"), 100.0).toDouble(), 150.0); }
+bool AppSettings::savedMuted() const { return m_settings.value(QStringLiteral("session/muted"), false).toBool(); }
+
+void AppSettings::saveWindowState(int width, int height, bool maximized, bool sidebarCollapsed)
+{
+    if (width >= 820 && height >= 540) {
+        m_settings.setValue(QStringLiteral("session/windowWidth"), width);
+        m_settings.setValue(QStringLiteral("session/windowHeight"), height);
+    }
+    m_settings.setValue(QStringLiteral("session/windowMaximized"), maximized);
+    m_settings.setValue(QStringLiteral("session/sidebarCollapsed"), sidebarCollapsed);
+}
+
+void AppSettings::saveAudioState(double volume, bool muted)
+{
+    m_settings.setValue(QStringLiteral("session/volume"), qBound(0.0, volume, 150.0));
+    m_settings.setValue(QStringLiteral("session/muted"), muted);
+}
+
+void AppSettings::sync()
+{
+    m_settings.sync();
+}
+
 QVariantMap AppSettings::toVariantMap() const
 {
     return {

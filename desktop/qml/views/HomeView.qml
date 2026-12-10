@@ -178,8 +178,7 @@ SmoothScrollView {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (root.heroItem) {
-                                    root.playMedia(root.heroItem.path,
-                                        appSettings.resumePlayback ? root.heroItem.lastPosition : 0)
+                                    root.playMedia(root.heroItem.path, 0)
                                 }
                             }
                         }
@@ -316,8 +315,7 @@ SmoothScrollView {
                         thumbSource: modelData.thumbUrl
                         progress: modelData.progress
                         isPlaying: mpv.currentPath === modelData.path && !mpv.paused
-                        onClicked: root.playMedia(modelData.path,
-                            appSettings.resumePlayback ? modelData.lastPosition : 0)
+                        onClicked: root.playMedia(modelData.path, 0)
                         onQueueClicked: root.enqueueMedia(modelData.path)
                     }
                 }
@@ -355,8 +353,7 @@ SmoothScrollView {
                         thumbSource: modelData.thumbUrl
                         progress: modelData.progress
                         isPlaying: mpv.currentPath === modelData.path && !mpv.paused
-                        onClicked: root.playMedia(modelData.path,
-                            appSettings.resumePlayback ? modelData.lastPosition : 0)
+                        onClicked: root.playMedia(modelData.path, 0)
                         onQueueClicked: root.enqueueMedia(modelData.path)
                     }
                 }

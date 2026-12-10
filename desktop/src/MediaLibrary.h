@@ -58,6 +58,8 @@ public:
 
     Q_INVOKABLE void recordProgress(const QString &path, const QString &title,
                                     double position, double duration, bool isVideo);
+    Q_INVOKABLE void savePlaybackState(const QString &path, const QVariantMap &state);
+    Q_INVOKABLE QVariantMap playbackStateFor(const QString &path) const;
     Q_INVOKABLE double savedPositionFor(const QString &path) const;
     Q_INVOKABLE void removeFromRecent(const QString &path);
     Q_INVOKABLE void clearHistory();

@@ -10,13 +10,68 @@ import "views"
 Window {
     id: appWindow
     visible: true
-    width: 1280
-    height: 780
+    width: appSettings.windowWidth
+    height: appSettings.windowHeight
     minimumWidth: 820
     minimumHeight: 540
     title: mpv.hasMedia ? (mpv.mediaTitle + " — mpv") : "mpv"
     color: Theme.canvas
     flags: Qt.Window | Qt.FramelessWindowHint
+
+    property int lastNormalWidth: appSettings.windowWidth
+    property int lastNormalHeight: appSettings.windowHeight
+
+    Timer {
+        id: saveWindowTimer
+        interval: 400
+        repeat: false
+        onTriggered: {
+            appSettings.saveWindowState(
+                appWindow.lastNormalWidth,
+                appWindow.lastNormalHeight,
+                windowHelper.isMaximized(appWindow),
+                sidebar.collapsed
+            )
+            appSettings.sync()
+        }
+    }
+
+    onWidthChanged: {
+        if (visibility === Window.Windowed && width >= minimumWidth) {
+            lastNormalWidth = width
+            saveWindowTimer.restart()
+        }
+    }
+    onHeightChanged: {
+        if (visibility === Window.Windowed && height >= minimumHeight) {
+            lastNormalHeight = height
+            saveWindowTimer.restart()
+        }
+    }
+    onVisibilityChanged: {
+        if (visibility === Window.Maximized || visibility === Window.Windowed) {
+            saveWindowTimer.restart()
+        }
+    }
+
+    onClosing: {
+        saveWindowTimer.stop()
+        mpv.flushPlaybackState()
+        appSettings.saveWindowState(
+            lastNormalWidth,
+            lastNormalHeight,
+            windowHelper.isMaximized(appWindow),
+            sidebar.collapsed
+        )
+        appSettings.saveAudioState(mpv.volume, mpv.muted)
+        appSettings.sync()
+    }
+
+    Component.onCompleted: {
+        if (appSettings.windowMaximized) {
+            windowHelper.toggleMaximize(appWindow)
+        }
+    }
 
     property string currentSection: "home"
     property bool theaterMode: false
@@ -81,9 +136,7 @@ Window {
         if (startupLoaded || !startupFiles || startupFiles.length === 0) return
         startupLoaded = true
         if (startupFiles.length === 1) {
-            var f = startupFiles[0]
-            var resume = appSettings.resumePlayback ? mediaLib.savedPositionFor(f) : 0
-            mpv.openFile(f, false, resume)
+            mpv.openFile(startupFiles[0], false, 0)
         } else {
             mpv.openFiles(startupFiles, 0, false)
         }
@@ -129,6 +182,7 @@ Window {
 
             Sidebar {
                 id: sidebar
+                collapsed: appSettings.sidebarCollapsed
                 Layout.fillHeight: true
                 Layout.preferredWidth: implicitWidth
                 Layout.minimumWidth: implicitWidth
@@ -400,8 +454,7 @@ Window {
                 }
             }
             if (mediaPaths.length === 1) {
-                var resume = appSettings.resumePlayback ? mediaLib.savedPositionFor(mediaPaths[0]) : 0
-                appWindow.playMediaFile(mediaPaths[0], resume, true)
+                appWindow.playMediaFile(mediaPaths[0], 0, true)
             } else if (mediaPaths.length > 1) {
                 appWindow.playTrackList(mediaPaths, 0, true)
             }
@@ -491,9 +544,7 @@ Window {
         ]
         onAccepted: {
             if (selectedFiles.length === 1) {
-                var p = selectedFiles[0].toString()
-                var resume = appSettings.resumePlayback ? mediaLib.savedPositionFor(p) : 0
-                appWindow.playMediaFile(p, resume, true)
+                appWindow.playMediaFile(selectedFiles[0].toString(), 0, true)
             } else if (selectedFiles.length > 1) {
                 var list = []
                 for (var i = 0; i < selectedFiles.length; ++i) list.push(selectedFiles[i].toString())

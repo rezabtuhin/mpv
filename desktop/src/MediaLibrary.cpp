@@ -71,9 +71,22 @@ bool isIgnoredMediaPath(const QString &filePath)
 QString normalizeLocalPath(const QString &input)
 {
     if (input.startsWith(QStringLiteral("file://"))) {
-        return QUrl(input).toLocalFile();
+        return QDir::cleanPath(QUrl(input).toLocalFile());
     }
     return QDir::cleanPath(input);
+}
+
+QString normalizeMediaKey(const QString &input)
+{
+    const QString trimmed = input.trimmed();
+    if (trimmed.isEmpty()) return {};
+    if (trimmed.startsWith(QStringLiteral("file://"))) {
+        return QDir::cleanPath(QUrl(trimmed).toLocalFile());
+    }
+    if (trimmed.contains(QStringLiteral("://"))) {
+        return trimmed;
+    }
+    return QDir::cleanPath(QFileInfo(trimmed).absoluteFilePath());
 }
 
 QVariantMap rowToMediaMap(const QSqlQuery &q)
@@ -202,6 +215,13 @@ bool MediaLibrary::initDatabase()
         "  url TEXT PRIMARY KEY,"
         "  title TEXT NOT NULL,"
         "  last_played INTEGER NOT NULL"
+        ")"));
+
+    q.exec(QStringLiteral(
+        "CREATE TABLE IF NOT EXISTS playback_states ("
+        "  path TEXT PRIMARY KEY,"
+        "  state_json TEXT NOT NULL,"
+        "  updated_at INTEGER NOT NULL"
         ")"));
 
     q.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_media_kind ON media_items(kind)"));
@@ -561,12 +581,86 @@ void MediaLibrary::recordProgress(const QString &path, const QString &title,
     reloadAllModels();
 }
 
+void MediaLibrary::savePlaybackState(const QString &path, const QVariantMap &state)
+{
+    if (!m_db.isOpen() || state.isEmpty()) return;
+    const QString key = normalizeMediaKey(path);
+    if (key.isEmpty()) return;
+
+    const QByteArray json = QJsonDocument::fromVariant(state).toJson(QJsonDocument::Compact);
+    if (json.isEmpty()) return;
+
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral(
+        "INSERT INTO playback_states(path, state_json, updated_at) VALUES(?, ?, ?) "
+        "ON CONFLICT(path) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at"
+    ));
+    q.addBindValue(key);
+    q.addBindValue(QString::fromUtf8(json));
+    q.addBindValue(QDateTime::currentSecsSinceEpoch());
+    q.exec();
+}
+
+QVariantMap MediaLibrary::playbackStateFor(const QString &path) const
+{
+    if (!m_db.isOpen()) return {};
+    const QString key = normalizeMediaKey(path);
+    if (key.isEmpty()) return {};
+
+    QVariantMap state;
+    {
+        QSqlQuery q(m_db);
+        q.prepare(QStringLiteral("SELECT state_json FROM playback_states WHERE path = ?"));
+        q.addBindValue(key);
+        if (q.exec() && q.next()) {
+            const QJsonDocument doc = QJsonDocument::fromJson(q.value(0).toString().toUtf8());
+            if (doc.isObject()) {
+                state = doc.object().toVariantMap();
+            }
+        }
+    }
+
+    // Backfill position/duration from media_items for items watched before playback_states existed
+    if (!state.contains(QStringLiteral("position")) || !state.contains(QStringLiteral("duration"))) {
+        QSqlQuery q(m_db);
+        q.prepare(QStringLiteral("SELECT last_position, duration, kind FROM media_items WHERE path = ?"));
+        q.addBindValue(key);
+        if (q.exec() && q.next()) {
+            const double pos = q.value(0).toDouble();
+            const double dur = q.value(1).toDouble();
+            if (pos > 0.0 && dur > 0.0) {
+                if (!state.contains(QStringLiteral("position"))) state.insert(QStringLiteral("position"), pos);
+                if (!state.contains(QStringLiteral("duration"))) state.insert(QStringLiteral("duration"), dur);
+                if (!state.contains(QStringLiteral("isVideo"))) {
+                    state.insert(QStringLiteral("isVideo"), q.value(2).toString() == QStringLiteral("video"));
+                }
+            }
+        }
+    }
+
+    return state;
+}
+
 double MediaLibrary::savedPositionFor(const QString &path) const
 {
-    const QString clean = normalizeLocalPath(path);
+    if (!m_db.isOpen()) return 0.0;
+    const QString key = normalizeMediaKey(path);
+    if (key.isEmpty()) return 0.0;
+
+    // Check playback_states first (works for both local files and network streams)
+    const QVariantMap state = playbackStateFor(key);
+    if (state.contains(QStringLiteral("position")) && state.contains(QStringLiteral("duration"))) {
+        const double pos = state.value(QStringLiteral("position")).toDouble();
+        const double dur = state.value(QStringLiteral("duration")).toDouble();
+        if (dur > 10.0 && pos > 3.0 && pos < dur * 0.96) {
+            return pos;
+        }
+        return 0.0;
+    }
+
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral("SELECT last_position, duration FROM media_items WHERE path = ?"));
-    q.addBindValue(clean);
+    q.addBindValue(key);
     if (q.exec() && q.next()) {
         double pos = q.value(0).toDouble();
         double dur = q.value(1).toDouble();
@@ -579,10 +673,17 @@ double MediaLibrary::savedPositionFor(const QString &path) const
 
 void MediaLibrary::removeFromRecent(const QString &path)
 {
+    const QString key = normalizeMediaKey(path);
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral("UPDATE media_items SET last_played = 0, last_position = 0 WHERE path = ?"));
-    q.addBindValue(normalizeLocalPath(path));
+    q.addBindValue(key);
     q.exec();
+
+    QSqlQuery del(m_db);
+    del.prepare(QStringLiteral("DELETE FROM playback_states WHERE path = ?"));
+    del.addBindValue(key);
+    del.exec();
+
     reloadAllModels();
 }
 
@@ -591,6 +692,7 @@ void MediaLibrary::clearHistory()
     QSqlQuery q(m_db);
     q.exec(QStringLiteral("UPDATE media_items SET last_played = 0, last_position = 0"));
     q.exec(QStringLiteral("DELETE FROM network_history"));
+    q.exec(QStringLiteral("DELETE FROM playback_states"));
     reloadAllModels();
     reloadNetworkModel();
 }
@@ -619,6 +721,12 @@ void MediaLibrary::removeNetworkStream(const QString &url)
     q.prepare(QStringLiteral("DELETE FROM network_history WHERE url = ?"));
     q.addBindValue(url);
     q.exec();
+
+    QSqlQuery del(m_db);
+    del.prepare(QStringLiteral("DELETE FROM playback_states WHERE path = ?"));
+    del.addBindValue(url.trimmed());
+    del.exec();
+
     reloadNetworkModel();
 }
 
