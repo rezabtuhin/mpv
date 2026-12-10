@@ -16,7 +16,14 @@ Window {
     minimumHeight: 540
     title: mpv.hasMedia ? (mpv.mediaTitle + " — Rez Player") : "Rez Player"
     color: Theme.canvas
+    Behavior on color { ColorAnimation { duration: 160 } }
     flags: Qt.Window | Qt.FramelessWindowHint
+
+    Binding {
+        target: Theme
+        property: "isDark"
+        value: appSettings.darkTheme
+    }
 
     property int lastNormalWidth: appSettings.windowWidth
     property int lastNormalHeight: appSettings.windowHeight
@@ -68,6 +75,7 @@ Window {
     }
 
     Component.onCompleted: {
+        Theme.isDark = appSettings.darkTheme
         if (appSettings.windowMaximized) {
             windowHelper.toggleMaximize(appWindow)
         }

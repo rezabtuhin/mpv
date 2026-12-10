@@ -136,7 +136,7 @@ Item {
         radius: 20
         color: "#CC101114"
         border.width: 1
-        border.color: Theme.hairlineStrong
+        border.color: "#33FFFFFF"
 
         RowLayout {
             id: bufRow
@@ -150,7 +150,7 @@ Item {
             }
             Text {
                 text: "Buffering " + mpv.cacheBuffering + "%"
-                color: Theme.ink
+                color: "#F2F4F8"
                 font.family: Theme.fontBody
                 font.pixelSize: 13
                 font.weight: Font.Medium
@@ -169,7 +169,7 @@ Item {
         radius: 18
         color: "#D914161B"
         border.width: 1
-        border.color: Theme.hairlineStrong
+        border.color: "#33FFFFFF"
         opacity: root.toastOpacity
         visible: opacity > 0.01
         Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
@@ -178,7 +178,7 @@ Item {
             id: toastLbl
             anchors.centerIn: parent
             text: root.toastText
-            color: Theme.ink
+            color: "#F2F4F8"
             font.family: Theme.fontBody
             font.pixelSize: 13
             font.weight: Font.Medium
@@ -417,7 +417,7 @@ Item {
                     radius: Theme.radiusCard
                     color: "#EB121317"
                     border.width: 1
-                    border.color: Theme.hairlineStrong
+                    border.color: "#33FFFFFF"
                     y: scrubberContainer.trackCenterY - height - (root.isAudioMode ? 38 : 22)
                     x: Math.max(0, Math.min(scrubberContainer.width - width,
                         scrubberContainer.hoverFraction * scrubberContainer.width - width / 2))
@@ -449,7 +449,7 @@ Item {
                         Text {
                             Layout.alignment: Qt.AlignHCenter
                             text: mpv.formatTime(scrubberContainer.hoverFraction * mpv.duration)
-                            color: Theme.ink
+                            color: "#F2F4F8"
                             font.family: Theme.fontMono
                             font.pixelSize: 12
                             font.weight: Font.Medium
@@ -699,7 +699,7 @@ Item {
                         width: 31
                         height: 31
                         strokeWidth: 1.32
-                        color: sb10Area.pressed ? Theme.accent : (sb10Area.containsMouse ? "#FFFFFF" : Theme.ink)
+                        color: sb10Area.pressed ? Theme.accent : (sb10Area.containsMouse ? "#FFFFFF" : "#F2F4F8")
                         Behavior on color { ColorAnimation { duration: 110 } }
 
                         SequentialAnimation on rotation {
@@ -736,7 +736,7 @@ Item {
                         width: 31
                         height: 31
                         strokeWidth: 1.32
-                        color: sf10Area.pressed ? Theme.accent : (sf10Area.containsMouse ? "#FFFFFF" : Theme.ink)
+                        color: sf10Area.pressed ? Theme.accent : (sf10Area.containsMouse ? "#FFFFFF" : "#F2F4F8")
                         Behavior on color { ColorAnimation { duration: 110 } }
 
                         SequentialAnimation on rotation {
@@ -803,7 +803,7 @@ Item {
                             anchors.top: parent.top
                             anchors.bottom: parent.bottom
                             radius: 2.5
-                            color: mpv.muted ? Theme.subtle : "#FFFFFF"
+                            color: mpv.muted ? "#80FFFFFF" : "#FFFFFF"
                             width: parent.width * Math.min(1.0, mpv.volume / 100.0)
                         }
                     }
@@ -824,7 +824,7 @@ Item {
                         : (mpv.currentPath.length > 0 ? (mediaLib.mediaInfoFor(mpv.currentPath).duration || 0) : 0)
                     Layout.leftMargin: 10
                     text: mpv.formatTime(mpv.position) + " / " + mpv.formatTime(effectiveDuration)
-                    color: Theme.ink
+                    color: "#F2F4F8"
                     font.family: Theme.fontMono
                     font.pixelSize: 15
                     font.weight: Font.Medium

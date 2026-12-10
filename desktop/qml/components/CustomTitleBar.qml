@@ -17,6 +17,7 @@ Rectangle {
 
     height: Theme.titleBarHeight
     color: transparentMode ? "transparent" : (targetWindow && !targetWindow.active ? Theme.chromeInactive : Theme.chrome)
+    Behavior on color { ColorAnimation { duration: 150 } }
 
     // Bottom hairline only in browse mode
     Rectangle {
@@ -80,7 +81,7 @@ Rectangle {
             Layout.preferredWidth: 32
             Layout.preferredHeight: 32
             radius: 16
-            color: sbToggleArea.pressed ? "#2EFFFFFF" : (sbToggleArea.containsMouse ? "#1EFFFFFF" : "transparent")
+            color: sbToggleArea.pressed ? Theme.chromeBtnPressed : (sbToggleArea.containsMouse ? Theme.chromeBtnHover : "transparent")
             scale: sbToggleArea.pressed ? 0.90 : 1.0
             Behavior on color { ColorAnimation { duration: 120 } }
             Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
@@ -91,7 +92,7 @@ Rectangle {
                 width: 18
                 height: 18
                 strokeWidth: 1.75
-                color: sbToggleArea.containsMouse ? "#FFFFFF" : Theme.inkSoft
+                color: sbToggleArea.containsMouse ? Theme.ink : Theme.inkSoft
                 Behavior on color { ColorAnimation { duration: 120 } }
             }
 
@@ -111,7 +112,7 @@ Rectangle {
             Layout.preferredWidth: 32
             Layout.preferredHeight: 32
             radius: 16
-            color: backArea.containsMouse ? "#1EFFFFFF" : "transparent"
+            color: backArea.containsMouse ? Theme.chromeBtnHover : "transparent"
 
             IconGlyph {
                 anchors.centerIn: parent
@@ -142,7 +143,7 @@ Rectangle {
                 width: 32
                 height: 32
                 radius: 16
-                color: minArea.pressed ? "#2EFFFFFF" : (minArea.containsMouse ? "#1EFFFFFF" : "transparent")
+                color: minArea.pressed ? Theme.chromeBtnPressed : (minArea.containsMouse ? Theme.chromeBtnHover : "transparent")
                 scale: minArea.pressed ? 0.90 : 1.0
                 Behavior on color { ColorAnimation { duration: 120 } }
                 Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
@@ -154,7 +155,7 @@ Rectangle {
                     height: 18
                     strokeWidth: 2.35
                     sharp: true
-                    color: minArea.containsMouse ? "#FFFFFF" : Theme.inkSoft
+                    color: minArea.containsMouse ? Theme.ink : Theme.inkSoft
                     Behavior on color { ColorAnimation { duration: 120 } }
                 }
                 MouseArea {
@@ -171,7 +172,7 @@ Rectangle {
                 width: 32
                 height: 32
                 radius: 16
-                color: maxArea.pressed ? "#2EFFFFFF" : (maxArea.containsMouse ? "#1EFFFFFF" : "transparent")
+                color: maxArea.pressed ? Theme.chromeBtnPressed : (maxArea.containsMouse ? Theme.chromeBtnHover : "transparent")
                 scale: maxArea.pressed ? 0.90 : 1.0
                 Behavior on color { ColorAnimation { duration: 120 } }
                 Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
@@ -183,7 +184,7 @@ Rectangle {
                     height: 18
                     strokeWidth: 2.35
                     sharp: true
-                    color: maxArea.containsMouse ? "#FFFFFF" : Theme.inkSoft
+                    color: maxArea.containsMouse ? Theme.ink : Theme.inkSoft
                     Behavior on color { ColorAnimation { duration: 120 } }
                 }
                 MouseArea {

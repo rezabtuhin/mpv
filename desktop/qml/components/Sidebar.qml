@@ -16,6 +16,7 @@ Rectangle {
     implicitWidth: collapsed ? Theme.sidebarCollapsedWidth : Theme.sidebarWidth
     width: implicitWidth
     color: Theme.chrome
+    Behavior on color { ColorAnimation { duration: 150 } }
 
     Behavior on implicitWidth {
         NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }

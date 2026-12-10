@@ -13,6 +13,7 @@ Rectangle {
     color: Theme.panel
     border.width: 1
     border.color: Theme.hairline
+    Behavior on color { ColorAnimation { duration: 150 } }
 
     RowLayout {
         anchors.fill: parent
@@ -29,7 +30,7 @@ Rectangle {
             Layout.preferredWidth: mpv.hasVideo ? 110 : 62
             Layout.preferredHeight: 62
             radius: Theme.radiusControl
-            color: "#0A0B0D"
+            color: mpv.hasVideo ? "#0A0B0D" : Theme.panelActive
             clip: true
 
             Image {
@@ -134,10 +135,12 @@ Rectangle {
 
                 Rectangle {
                     visible: mpv.duration > 0 && (scrubArea.containsMouse || scrubArea.pressed)
-                    width: 11
-                    height: 11
+                    width: 12
+                    height: 12
                     radius: 6
-                    color: "#FFFFFF"
+                    color: Theme.isDark ? "#FFFFFF" : Theme.panel
+                    border.width: Theme.isDark ? 0 : 2
+                    border.color: Theme.accent
                     anchors.verticalCenter: parent.verticalCenter
                     x: Math.max(0, Math.min(parent.width - width,
                         (mpv.duration > 0 ? (mpv.position / mpv.duration) : 0) * parent.width - width / 2))

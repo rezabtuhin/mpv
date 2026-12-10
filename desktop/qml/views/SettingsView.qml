@@ -35,6 +35,177 @@ SmoothScrollView {
             }
         }
 
+        // 0. Appearance (Device theme default, Dark mode, Light mode)
+        SettingsCard {
+            heading: "Appearance"
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                Column {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Text {
+                        text: "Theme"
+                        color: Theme.ink
+                        font.family: Theme.fontBody
+                        font.pixelSize: 14
+                        font.weight: Font.Medium
+                    }
+                    Text {
+                        text: "Match your device theme automatically, or pick Dark or Light mode."
+                        color: Theme.muted
+                        font.family: Theme.fontBody
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                        width: parent.width
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+
+                    Repeater {
+                        model: [
+                            { value: "system", label: "Device", icon: "monitor", subtitle: "" },
+                            { value: "dark",   label: "Dark",   icon: "moon",    subtitle: "Obsidian cinema" },
+                            { value: "light",  label: "Light",  icon: "sun",     subtitle: "Clean studio" }
+                        ]
+
+                        delegate: Rectangle {
+                            id: themeCard
+                            readonly property bool isSel: appSettings.themeMode === modelData.value
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 92
+                            radius: Theme.radiusCard
+                            color: isSel ? Theme.accentMuted : (tcArea.containsMouse ? Theme.panelHover : Theme.canvas)
+                            border.width: isSel ? 2 : 1
+                            border.color: isSel ? Theme.accent : (tcArea.containsMouse ? Theme.hairlineStrong : Theme.hairline)
+                            scale: tcArea.pressed ? 0.98 : 1.0
+                            Behavior on color { ColorAnimation { duration: 130 } }
+                            Behavior on border.color { ColorAnimation { duration: 130 } }
+                            Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 12
+                                spacing: 8
+
+                                // Mini window preview swatch
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Rectangle {
+                                        Layout.preferredWidth: 46
+                                        Layout.preferredHeight: 30
+                                        radius: 5
+                                        clip: true
+                                        border.width: 1
+                                        border.color: Theme.hairlineStrong
+                                        color: modelData.value === "light" ? "#F7F8FA" : "#101114"
+
+                                        // Right half light for split Device swatch
+                                        Rectangle {
+                                            visible: modelData.value === "system"
+                                            anchors.top: parent.top
+                                            anchors.bottom: parent.bottom
+                                            anchors.right: parent.right
+                                            width: parent.width / 2
+                                            color: "#F7F8FA"
+                                        }
+
+                                        // Mini sidebar accent bar
+                                        Rectangle {
+                                            anchors.left: parent.left
+                                            anchors.top: parent.top
+                                            anchors.bottom: parent.bottom
+                                            width: 11
+                                            color: modelData.value === "light" ? "#E4E7EE" : "#1D1F25"
+                                        }
+
+                                        // Mini red playback accent dot
+                                        Rectangle {
+                                            width: 8
+                                            height: 4
+                                            radius: 2
+                                            color: Theme.accent
+                                            anchors.right: parent.right
+                                            anchors.bottom: parent.bottom
+                                            anchors.margins: 5
+                                        }
+                                    }
+
+                                    Item { Layout.fillWidth: true }
+
+                                    IconGlyph {
+                                        name: modelData.icon
+                                        width: 17
+                                        height: 17
+                                        color: themeCard.isSel ? Theme.accent : Theme.muted
+                                    }
+                                }
+
+                                // Label + live caption
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+
+                                    Column {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+                                        Text {
+                                            text: modelData.label
+                                            color: Theme.ink
+                                            font.family: Theme.fontBody
+                                            font.pixelSize: 13
+                                            font.weight: themeCard.isSel ? Font.DemiBold : Font.Medium
+                                        }
+                                        Text {
+                                            text: modelData.value === "system"
+                                                ? (appSettings.systemIsDark ? "System (Dark)" : "System (Light)")
+                                                : modelData.subtitle
+                                            color: Theme.muted
+                                            font.family: Theme.fontBody
+                                            font.pixelSize: 11
+                                            elide: Text.ElideRight
+                                            width: parent.width
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        visible: themeCard.isSel
+                                        Layout.preferredWidth: 18
+                                        Layout.preferredHeight: 18
+                                        radius: 9
+                                        color: Theme.accent
+                                        IconGlyph {
+                                            anchors.centerIn: parent
+                                            name: "check"
+                                            width: 11
+                                            height: 11
+                                            strokeWidth: 2.2
+                                            color: "#FFFFFF"
+                                        }
+                                    }
+                                }
+                            }
+
+                            MouseArea {
+                                id: tcArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: appSettings.themeMode = modelData.value
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 1. Playback & Experience
         SettingsCard {
             heading: "Playback"

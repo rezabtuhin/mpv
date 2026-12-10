@@ -1,9 +1,37 @@
 #include "AppSettings.h"
 
+#include <QGuiApplication>
+#include <QPalette>
+#include <QStyleHints>
+
 AppSettings::AppSettings(QObject *parent)
     : QObject(parent)
     , m_settings(QStringLiteral("mpv-desktop"), QStringLiteral("mpv-desktop"))
+    , m_systemIsDark(detectSystemDark())
 {
+    if (auto *hints = QGuiApplication::styleHints()) {
+        connect(hints, &QStyleHints::colorSchemeChanged, this, [this](Qt::ColorScheme) {
+            const bool nowDark = detectSystemDark();
+            if (m_systemIsDark != nowDark) {
+                m_systemIsDark = nowDark;
+                emit themeChanged();
+            }
+        });
+    }
+}
+
+bool AppSettings::detectSystemDark()
+{
+    if (auto *hints = QGuiApplication::styleHints()) {
+        const Qt::ColorScheme scheme = hints->colorScheme();
+        if (scheme == Qt::ColorScheme::Dark) return true;
+        if (scheme == Qt::ColorScheme::Light) return false;
+    }
+    if (qGuiApp) {
+        const QColor winBg = qGuiApp->palette().color(QPalette::Window);
+        return winBg.lightness() < 128;
+    }
+    return true;
 }
 
 QString AppSettings::qualityProfile() const { return m_settings.value(QStringLiteral("video/qualityProfile"), QStringLiteral("high-quality")).toString(); }
@@ -47,6 +75,40 @@ void AppSettings::setYtdlMaxRes(const QString &v) { if (ytdlMaxRes() != v) { m_s
 
 bool AppSettings::autoOpenTheater() const { return m_settings.value(QStringLiteral("general/autoOpenTheater"), true).toBool(); }
 void AppSettings::setAutoOpenTheater(bool v) { if (autoOpenTheater() != v) { m_settings.setValue(QStringLiteral("general/autoOpenTheater"), v); emit settingsChanged(); } }
+
+QString AppSettings::themeMode() const
+{
+    const QString v = m_settings.value(QStringLiteral("appearance/themeMode"), QStringLiteral("system")).toString().trimmed().toLower();
+    if (v == QStringLiteral("dark") || v == QStringLiteral("light") || v == QStringLiteral("system")) {
+        return v;
+    }
+    return QStringLiteral("system");
+}
+
+void AppSettings::setThemeMode(const QString &v)
+{
+    const QString norm = v.trimmed().toLower();
+    const QString clean = (norm == QStringLiteral("dark") || norm == QStringLiteral("light"))
+        ? norm : QStringLiteral("system");
+    if (themeMode() != clean) {
+        m_settings.setValue(QStringLiteral("appearance/themeMode"), clean);
+        m_settings.sync();
+        emit themeChanged();
+    }
+}
+
+bool AppSettings::systemIsDark() const
+{
+    return m_systemIsDark;
+}
+
+bool AppSettings::darkTheme() const
+{
+    const QString mode = themeMode();
+    if (mode == QStringLiteral("dark")) return true;
+    if (mode == QStringLiteral("light")) return false;
+    return m_systemIsDark;
+}
 
 int AppSettings::windowWidth() const { return qBound(820, m_settings.value(QStringLiteral("session/windowWidth"), 1280).toInt(), 7680); }
 int AppSettings::windowHeight() const { return qBound(540, m_settings.value(QStringLiteral("session/windowHeight"), 780).toInt(), 4320); }
@@ -100,4 +162,5 @@ void AppSettings::resetDefaults()
 {
     m_settings.clear();
     emit settingsChanged();
+    emit themeChanged();
 }

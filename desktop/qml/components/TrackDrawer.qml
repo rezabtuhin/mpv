@@ -12,7 +12,7 @@ Rectangle {
     signal loadSubtitleClicked()
 
     width: 356
-    color: "#16171C"
+    color: Theme.chrome
 
     // Crisp left hairline
     Rectangle {

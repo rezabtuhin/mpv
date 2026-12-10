@@ -462,6 +462,7 @@ Item {
             SmoothScrollView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                forceDarkChrome: true
                 contentWidth: width
                 contentHeight: queueCol.implicitHeight + 16
 

@@ -104,7 +104,7 @@ Item {
                     id: badgeText
                     anchors.centerIn: parent
                     text: root.badge
-                    color: Theme.ink
+                    color: "#F2F4F8"
                     font.family: Theme.fontMono
                     font.pixelSize: 11
                     font.weight: Font.Medium
@@ -124,7 +124,7 @@ Item {
                 width: 28
                 height: 28
                 radius: 14
-                color: queueBtnArea.containsMouse ? Theme.panelActive : "#CC101114"
+                color: queueBtnArea.containsMouse ? "#EB252831" : "#CC101114"
                 Behavior on color { ColorAnimation { duration: 100 } }
 
                 IconGlyph {
@@ -132,7 +132,7 @@ Item {
                     name: "plus"
                     width: 14
                     height: 14
-                    color: Theme.ink
+                    color: "#FFFFFF"
                 }
 
                 MouseArea {

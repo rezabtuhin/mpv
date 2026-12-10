@@ -24,6 +24,11 @@ class AppSettings : public QObject {
     Q_PROPERTY(QString ytdlMaxRes READ ytdlMaxRes WRITE setYtdlMaxRes NOTIFY settingsChanged)
     Q_PROPERTY(bool autoOpenTheater READ autoOpenTheater WRITE setAutoOpenTheater NOTIFY settingsChanged)
 
+    // Appearance (default: "system" = Device theme; options: "system", "dark", "light")
+    Q_PROPERTY(QString themeMode READ themeMode WRITE setThemeMode NOTIFY themeChanged)
+    Q_PROPERTY(bool systemIsDark READ systemIsDark NOTIFY themeChanged)
+    Q_PROPERTY(bool darkTheme READ darkTheme NOTIFY themeChanged)
+
     // Session persistence (window geometry & audio state — saved silently without re-applying engine profiles)
     Q_PROPERTY(int windowWidth READ windowWidth CONSTANT)
     Q_PROPERTY(int windowHeight READ windowHeight CONSTANT)
@@ -77,6 +82,11 @@ public:
     bool autoOpenTheater() const;
     void setAutoOpenTheater(bool v);
 
+    QString themeMode() const;
+    void setThemeMode(const QString &v);
+    bool systemIsDark() const;
+    bool darkTheme() const;
+
     int windowWidth() const;
     int windowHeight() const;
     bool windowMaximized() const;
@@ -93,7 +103,11 @@ public:
 
 signals:
     void settingsChanged();
+    void themeChanged();
 
 private:
+    static bool detectSystemDark();
+
     QSettings m_settings;
+    bool m_systemIsDark = true;
 };

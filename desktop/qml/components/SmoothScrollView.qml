@@ -10,6 +10,7 @@ Flickable {
 
     property real targetY: 0
     property bool wheelAnimating: false
+    property bool forceDarkChrome: false
 
     readonly property real maxY: Math.max(0, contentHeight - height)
 
@@ -121,7 +122,9 @@ Flickable {
             width: scrollBar.hoveredOrPressed ? 8 : 5
             height: scrollBar.thumbHeight
             radius: width / 2
-            color: barMouse.pressed ? "#CCF2F4F8" : (barMouse.containsMouse ? "#99F2F4F8" : "#66C8CDD6")
+            color: root.forceDarkChrome
+                ? (barMouse.pressed ? "#CCF2F4F8" : (barMouse.containsMouse ? "#99F2F4F8" : "#66C8CDD6"))
+                : (barMouse.pressed ? Theme.scrollThumbPressed : (barMouse.containsMouse ? Theme.scrollThumbHover : Theme.scrollThumb))
             opacity: (scrollBar.activeVisible || scrollBar.hoveredOrPressed) ? 1.0 : 0.0
 
             Behavior on width { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }

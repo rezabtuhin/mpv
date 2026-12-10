@@ -267,7 +267,7 @@ SmoothScrollView {
                     radius: Theme.radiusControl
                     color: isCurrent
                         ? Theme.panelActive
-                        : (trArea.containsMouse ? Theme.panelHover : (index % 2 === 0 ? "#15171C" : "transparent"))
+                        : (trArea.containsMouse ? Theme.panelHover : (index % 2 === 0 ? Theme.rowAlt : "transparent"))
 
                     RowLayout {
                         anchors.fill: parent

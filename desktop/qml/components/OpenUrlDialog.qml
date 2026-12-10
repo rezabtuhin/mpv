@@ -33,7 +33,7 @@ Popup {
     }
 
     Overlay.modal: Rectangle {
-        color: "#AA08090C"
+        color: Theme.dialogBackdrop
     }
 
     onOpened: {

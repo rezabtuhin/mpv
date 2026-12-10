@@ -111,7 +111,7 @@ SmoothScrollView {
                     text: root.heroItem && root.heroItem.progress > 0.02
                         ? ("Continue watching  —  " + root.heroItem.lastPositionText + " of " + root.heroItem.durationText)
                         : "Ready to play"
-                    color: Theme.inkSoft
+                    color: "#D0D4DE"
                     font.family: Theme.fontBody
                     font.pixelSize: 13
                     font.weight: Font.Medium
