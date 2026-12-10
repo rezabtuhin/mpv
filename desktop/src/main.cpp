@@ -14,6 +14,9 @@
 #include "LyricsManager.h"
 #include "MediaLibrary.h"
 #include "MpvController.h"
+#ifdef MPV_HAS_MPRIS
+#include "MprisController.h"
+#endif
 #include "ThumbnailProvider.h"
 #include "WindowHelper.h"
 
@@ -45,6 +48,10 @@ int main(int argc, char *argv[])
     MediaLibrary library;
     MpvController mpv(settings.savedVolume(), settings.savedMuted());
     LyricsManager lyricsMgr;
+#ifdef MPV_HAS_MPRIS
+    MprisController mpris(&mpv, &library);
+    mpris.setEnabled(settings.mediaControls());
+#endif
     WindowHelper windowHelper;
 
     mpv.setResumeEnabled(settings.resumePlayback());
@@ -58,6 +65,9 @@ int main(int argc, char *argv[])
 
     QObject::connect(&settings, &AppSettings::settingsChanged, &mpv, [&]() {
         mpv.applyEngineSettings(settings.toVariantMap());
+#ifdef MPV_HAS_MPRIS
+        mpris.setEnabled(settings.mediaControls());
+#endif
     });
 
     QObject::connect(&mpv, &MpvController::volumeChanged, &settings, [&]() {
@@ -109,6 +119,9 @@ int main(int argc, char *argv[])
     if (!engine.rootObjects().isEmpty()) {
         if (auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().first())) {
             windowHelper.attachWindow(win, &mpv);
+#ifdef MPV_HAS_MPRIS
+            mpris.attachWindow(win, &windowHelper);
+#endif
         }
     }
 

@@ -23,6 +23,9 @@ find_package(Qt6 REQUIRED COMPONENTS
 
 find_package(OpenGL REQUIRED)
 find_package(PkgConfig QUIET)
+if(UNIX AND NOT APPLE)
+    find_package(Qt6 QUIET COMPONENTS DBus)
+endif()
 
 # Locate libmpv: prefer a local build from the parent mpv repo, then pkg-config, then system library.
 set(MPV_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
@@ -145,6 +148,15 @@ target_link_libraries(mpv-desktop PRIVATE
     OpenGL::GL
     ${MPV_LIBRARY}
 )
+
+if(UNIX AND NOT APPLE AND Qt6DBus_FOUND)
+    target_sources(mpv-desktop PRIVATE
+        src/MprisController.h
+        src/MprisController.cpp
+    )
+    target_link_libraries(mpv-desktop PRIVATE Qt6::DBus)
+    target_compile_definitions(mpv-desktop PRIVATE MPV_HAS_MPRIS=1)
+endif()
 
 # Optional native display interop headers for zero-copy VAAPI/DMA-BUF hwdec on Wayland/X11
 target_compile_definitions(mpv-desktop PRIVATE

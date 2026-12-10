@@ -77,6 +77,9 @@ void AppSettings::setYtdlMaxRes(const QString &v) { if (ytdlMaxRes() != v) { m_s
 bool AppSettings::autoOpenTheater() const { return m_settings.value(QStringLiteral("general/autoOpenTheater"), true).toBool(); }
 void AppSettings::setAutoOpenTheater(bool v) { if (autoOpenTheater() != v) { m_settings.setValue(QStringLiteral("general/autoOpenTheater"), v); emit settingsChanged(); } }
 
+bool AppSettings::mediaControls() const { return m_settings.value(QStringLiteral("general/mediaControls"), true).toBool(); }
+void AppSettings::setMediaControls(bool v) { if (mediaControls() != v) { m_settings.setValue(QStringLiteral("general/mediaControls"), v); emit settingsChanged(); } }
+
 QString AppSettings::themeMode() const
 {
     const QString v = m_settings.value(QStringLiteral("appearance/themeMode"), QStringLiteral("system")).toString().trimmed().toLower();
@@ -181,6 +184,7 @@ QVariantMap AppSettings::toVariantMap() const
         {QStringLiteral("resumePlayback"), resumePlayback()},
         {QStringLiteral("ytdlMaxRes"), ytdlMaxRes()},
         {QStringLiteral("autoOpenTheater"), autoOpenTheater()},
+        {QStringLiteral("mediaControls"), mediaControls()},
     };
 }
 

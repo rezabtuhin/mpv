@@ -177,6 +177,7 @@ public:
     Q_INVOKABLE void toggleMute();
     Q_INVOKABLE void setSpeed(double speed);
 
+    Q_INVOKABLE void setLoopMode(const QString &mode);
     Q_INVOKABLE void cycleLoopMode();
     Q_INVOKABLE void toggleShuffle();
     Q_INVOKABLE void toggleAbLoop();

@@ -233,3 +233,63 @@ QImage ThumbnailProvider::loadOrExtractAudioCover(const QString &filePath)
     }
     return {};
 }
+
+QString ThumbnailProvider::ensureArtworkFilePath(const QString &filePath)
+{
+    if (filePath.isEmpty() || filePath.contains(QStringLiteral("://")) || !QFileInfo::exists(filePath)) {
+        return {};
+    }
+
+    const QFileInfo fi(filePath);
+    const QString cacheKeySrc = QStringLiteral("%1|%2|%3|%4")
+        .arg(fi.absoluteFilePath())
+        .arg(fi.lastModified().toSecsSinceEpoch())
+        .arg(static_cast<int>(CardThumb))
+        .arg(-1);
+    const QString hash = QString::fromLatin1(
+        QCryptographicHash::hash(cacheKeySrc.toUtf8(), QCryptographicHash::Sha1).toHex());
+    const QString cachedFile = QDir(thumbCacheDir()).filePath(hash + QStringLiteral(".jpg"));
+
+    if (QFileInfo::exists(cachedFile) && QFileInfo(cachedFile).size() > 0) {
+        return cachedFile;
+    }
+
+    if (isAudioExt(fi.suffix().toLower())) {
+        loadOrExtractAudioCover(filePath);
+        return (QFileInfo::exists(cachedFile) && QFileInfo(cachedFile).size() > 0) ? cachedFile : QString();
+    }
+
+    // Video poster frame extraction (matches CardThumb)
+    QProcess proc;
+    proc.start(QStringLiteral("ffmpeg"), {
+        QStringLiteral("-y"), QStringLiteral("-loglevel"), QStringLiteral("error"),
+        QStringLiteral("-ss"), QStringLiteral("12"),
+        QStringLiteral("-i"), filePath,
+        QStringLiteral("-frames:v"), QStringLiteral("1"),
+        QStringLiteral("-vf"), QStringLiteral("scale=480:-2"),
+        QStringLiteral("-q:v"), QStringLiteral("4"),
+        cachedFile
+    });
+    proc.waitForFinished(6000);
+
+    if (!QFileInfo::exists(cachedFile) || QFileInfo(cachedFile).size() == 0) {
+        QFile::remove(cachedFile);
+        QProcess retry;
+        retry.start(QStringLiteral("ffmpeg"), {
+            QStringLiteral("-y"), QStringLiteral("-loglevel"), QStringLiteral("error"),
+            QStringLiteral("-ss"), QStringLiteral("0"),
+            QStringLiteral("-i"), filePath,
+            QStringLiteral("-frames:v"), QStringLiteral("1"),
+            QStringLiteral("-vf"), QStringLiteral("scale=480:-2"),
+            QStringLiteral("-q:v"), QStringLiteral("4"),
+            cachedFile
+        });
+        retry.waitForFinished(5000);
+    }
+
+    if (QFileInfo::exists(cachedFile) && QFileInfo(cachedFile).size() > 0) {
+        return cachedFile;
+    }
+    QFile::remove(cachedFile);
+    return {};
+}

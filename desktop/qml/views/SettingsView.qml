@@ -520,6 +520,13 @@ SmoothScrollView {
                 checked: appSettings.autoOpenTheater
                 onToggled: (v) => appSettings.autoOpenTheater = v
             }
+
+            ToggleRow {
+                title: "System media controls"
+                description: "Show artwork and playback controls in the taskbar preview, media widget, and hardware media keys."
+                checked: appSettings.mediaControls
+                onToggled: (v) => appSettings.mediaControls = v
+            }
         }
 
         // 2. Picture & GPU Engine (exposing real libmpv power cleanly!)

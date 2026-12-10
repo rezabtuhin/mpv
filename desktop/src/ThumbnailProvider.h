@@ -18,6 +18,7 @@ public:
     QQuickImageResponse *requestImageResponse(const QString &id, const QSize &requestedSize) override;
 
     static QImage loadOrExtractAudioCover(const QString &filePath);
+    static QString ensureArtworkFilePath(const QString &filePath);
 
 private:
     Mode m_mode;

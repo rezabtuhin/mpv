@@ -23,6 +23,7 @@ class AppSettings : public QObject {
     Q_PROPERTY(bool resumePlayback READ resumePlayback WRITE setResumePlayback NOTIFY settingsChanged)
     Q_PROPERTY(QString ytdlMaxRes READ ytdlMaxRes WRITE setYtdlMaxRes NOTIFY settingsChanged)
     Q_PROPERTY(bool autoOpenTheater READ autoOpenTheater WRITE setAutoOpenTheater NOTIFY settingsChanged)
+    Q_PROPERTY(bool mediaControls READ mediaControls WRITE setMediaControls NOTIFY settingsChanged)
 
     // Appearance (default: "system" = Device theme; options: "system", "dark", "light")
     Q_PROPERTY(QString themeMode READ themeMode WRITE setThemeMode NOTIFY themeChanged)
@@ -82,6 +83,9 @@ public:
 
     bool autoOpenTheater() const;
     void setAutoOpenTheater(bool v);
+
+    bool mediaControls() const;
+    void setMediaControls(bool v);
 
     QString themeMode() const;
     void setThemeMode(const QString &v);

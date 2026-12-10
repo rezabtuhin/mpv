@@ -1807,6 +1807,16 @@ void MpvController::setSpeed(double speed)
     emit toastMessage(QStringLiteral("Speed %1x").arg(clamped, 0, 'g', 3));
 }
 
+void MpvController::setLoopMode(const QString &mode)
+{
+    const QString norm = (mode == QStringLiteral("all") || mode == QStringLiteral("one"))
+        ? mode : QStringLiteral("off");
+    if (m_loopMode == norm) return;
+    applyLoopModeInternal(norm);
+    emitSessionQueueNow();
+    savePlaybackStateNow(false);
+}
+
 void MpvController::cycleLoopMode()
 {
     if (m_loopMode == QStringLiteral("off")) {
