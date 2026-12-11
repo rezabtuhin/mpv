@@ -343,10 +343,11 @@ Item {
         id: lyricsPanel
         readonly property real gapX: Math.max(40, root.usableWidth * 0.055)
         readonly property real rightMarginX: Math.max(32, root.usableWidth * 0.045)
+        readonly property real glowGutter: 24
 
-        x: root.leftMarginX + root.coverSize + gapX
+        x: root.leftMarginX + root.coverSize + gapX - glowGutter
         y: root.topSafe
-        width: Math.max(240, root.usableWidth - x - rightMarginX)
+        width: Math.max(288, root.usableWidth - x - rightMarginX + glowGutter)
         height: root.stageHeight
 
         accentColor: root.animAccent

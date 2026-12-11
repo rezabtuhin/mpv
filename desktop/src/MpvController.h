@@ -202,6 +202,7 @@ public:
 
     Q_INVOKABLE void applyEngineSettings(const QVariantMap &settings);
     Q_INVOKABLE void flushPlaybackState();
+    Q_INVOKABLE bool restoreLastSession();
     Q_INVOKABLE void setProperty(const QString &name, const QVariant &value);
     Q_INVOKABLE void command(const QVariantList &args);
 

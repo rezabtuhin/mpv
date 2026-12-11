@@ -824,7 +824,12 @@ QVariantMap MediaLibrary::playbackStateFor(const QString &path) const
 
 void MediaLibrary::saveSessionQueue(const QStringList &paths, int currentIndex, bool shuffled, const QString &loopMode)
 {
-    if (!m_db.isOpen() || paths.isEmpty()) return;
+    if (!m_db.isOpen()) return;
+    if (paths.isEmpty()) {
+        QSqlQuery del(m_db);
+        del.exec(QStringLiteral("DELETE FROM playback_states WHERE path = '__session_queue__'"));
+        return;
+    }
 
     QStringList normalized;
     normalized.reserve(paths.size());

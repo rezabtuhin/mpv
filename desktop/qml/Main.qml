@@ -149,21 +149,25 @@ Window {
     property bool startupLoaded: false
 
     function loadStartupFilesIfNeeded() {
-        if (startupLoaded || !startupFiles || startupFiles.length === 0) return
+        if (startupLoaded) return
         startupLoaded = true
-        if (startupFiles.length === 1) {
-            mpv.openFile(startupFiles[0], false, 0)
-        } else {
-            mpv.openFiles(startupFiles, 0, false)
+        if (startupFiles && startupFiles.length > 0) {
+            if (startupFiles.length === 1) {
+                mpv.openFile(startupFiles[0], false, 0)
+            } else {
+                mpv.openFiles(startupFiles, 0, false)
+            }
+            theaterMode = true
+            playerHud.wakeHud()
+        } else if (appSettings.resumePlayback) {
+            mpv.restoreLastSession()
         }
-        theaterMode = true
-        playerHud.wakeHud()
     }
 
     // Fallback timer if running under software QML without OpenGL renderReady
     Timer {
         interval: 600
-        running: startupFiles && startupFiles.length > 0 && !appWindow.startupLoaded
+        running: !appWindow.startupLoaded
         repeat: false
         onTriggered: appWindow.loadStartupFilesIfNeeded()
     }
@@ -297,11 +301,7 @@ Window {
 
                 StackLayout {
                     id: viewStack
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: mpv.hasMedia ? (Theme.miniPlayerHeight + 24) : 0
+                    anchors.fill: parent
                     onCurrentIndexChanged: viewRevealAnim.restart()
 
                     ParallelAnimation {
@@ -376,17 +376,16 @@ Window {
                     }
                 }
 
-                // Docked Mini-Player bar (smoothly reveals when collapsing from Theater)
+                // Centered Floating Mini-Player Pill (smoothly reveals when media is loaded / restored)
                 MiniPlayer {
                     id: miniPlayer
+                    z: 12
                     visible: mpv.hasMedia
-                    opacity: Math.max(0.0, Math.min(1.0, 1.0 - appWindow.theaterProgress * 1.6))
-                    anchors.left: parent.left
-                    anchors.right: parent.right
+                    width: Math.min(parent.width - 36, 680)
+                    anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
-                    anchors.leftMargin: 18
-                    anchors.rightMargin: 18
-                    anchors.bottomMargin: 14
+                    anchors.bottomMargin: 16
+                    opacity: Math.max(0.0, Math.min(1.0, 1.0 - appWindow.theaterProgress * 1.6))
                     onExpandRequested: appWindow.enterTheater()
                     onQueueRequested: appWindow.currentSection = "queue"
                     onFullscreenRequested: appWindow.toggleFullscreenMode()

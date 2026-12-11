@@ -845,6 +845,10 @@ QStringList MpvController::currentQueuePaths() const
         const QString p = normalizeMediaKey(v.toMap().value(QStringLiteral("path")).toString());
         if (!p.isEmpty()) paths.append(p);
     }
+    if (paths.isEmpty() && !m_currentPath.isEmpty()) {
+        const QString cur = normalizeMediaKey(m_currentPath);
+        if (!cur.isEmpty()) paths.append(cur);
+    }
     return paths;
 }
 
@@ -1671,8 +1675,86 @@ void MpvController::stop()
 {
     flushPlaybackState();
     m_fileLoaded = false;
+    emit sessionQueueUpdated({}, 0, false, QStringLiteral("off"));
     const char *args[] = {"stop", nullptr};
     mpv_command_async(m_mpv, 0, args);
+}
+
+bool MpvController::restoreLastSession()
+{
+    if (!m_mpv || !m_resumeEnabled || !m_sessionQueueLookup) return false;
+
+    const QVariantMap sq = m_sessionQueueLookup();
+    const QStringList rawPaths = sq.value(QStringLiteral("paths")).toStringList();
+    if (rawPaths.isEmpty()) return false;
+
+    const int savedIdx = sq.value(QStringLiteral("currentIndex"), 0).toInt();
+    const QString savedLoop = sq.value(QStringLiteral("loopMode")).toString();
+    const bool savedShuffled = sq.value(QStringLiteral("shuffled")).toBool();
+
+    QStringList validQueue;
+    validQueue.reserve(rawPaths.size());
+    int targetIdx = 0;
+    for (int i = 0; i < rawPaths.size(); ++i) {
+        const QString k = normalizeMediaKey(rawPaths[i]);
+        if (k.isEmpty()) continue;
+        if (!k.contains(QStringLiteral("://")) && !QFileInfo::exists(k)) continue;
+        if (i == savedIdx) {
+            targetIdx = validQueue.size();
+        }
+        validQueue.append(k);
+    }
+    if (validQueue.isEmpty()) return false;
+    targetIdx = qBound(0, targetIdx, validQueue.size() - 1);
+
+    const QString targetPath = validQueue[targetIdx];
+    double startPos = 0.0;
+    if (m_stateLookup) {
+        const QVariantMap st = m_stateLookup(targetPath);
+        const double pos = st.value(QStringLiteral("position"), 0.0).toDouble();
+        const double dur = st.value(QStringLiteral("duration"), 0.0).toDouble();
+        if (dur > 10.0 && pos > 1.0 && pos < dur * 0.96) {
+            startPos = pos;
+        }
+    }
+
+    // Pause synchronously BEFORE loading so zero audio leaks on app startup
+    int pauseFlag = 1;
+    mpv_set_property(m_mpv, "pause", MPV_FORMAT_FLAG, &pauseFlag);
+    if (!m_paused) {
+        m_paused = true;
+        emit pausedChanged();
+    }
+
+    m_fileLoaded = false;
+    m_allowAudioPositionResume = true;
+    clearTransientMetadata();
+
+    const bool wasIdle = m_idleActive;
+    m_idleActive = false;
+    if (m_currentPath != targetPath) {
+        m_currentPath = targetPath;
+        emit currentPathChanged();
+    }
+    if (wasIdle) {
+        emit idleActiveChanged();
+        emit hasMediaChanged();
+    }
+    if (startPos > 0.0) {
+        m_position = startPos;
+        emit positionChanged();
+    }
+
+    loadQueueAroundIndex(validQueue, targetIdx, startPos);
+
+    if (!savedLoop.isEmpty()) {
+        applyLoopModeInternal(savedLoop);
+    }
+    if (m_shuffled != savedShuffled) {
+        m_shuffled = savedShuffled;
+        emit shuffledChanged();
+    }
+    return true;
 }
 
 void MpvController::seekAbsolute(double seconds)

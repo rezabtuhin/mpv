@@ -11,8 +11,12 @@ Flickable {
     property real targetY: 0
     property bool wheelAnimating: false
     property bool forceDarkChrome: false
+    property bool floatingPlayerPadding: !forceDarkChrome
 
-    readonly property real maxY: Math.max(0, contentHeight - height)
+    bottomMargin: (floatingPlayerPadding && typeof mpv !== "undefined" && mpv.hasMedia)
+        ? (Theme.miniPlayerHeight + 30) : 0
+
+    readonly property real maxY: Math.max(0, contentHeight + bottomMargin - height)
 
     NumberAnimation {
         id: scrollAnim

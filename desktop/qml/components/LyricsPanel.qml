@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Layouts
-import QtQuick.Shapes
 
 Item {
     id: root
@@ -299,9 +298,9 @@ Item {
 
             Column {
                 id: lyricsColumn
-                x: 6
+                x: 24
                 y: lyricsFlick.topPad
-                width: lyricsFlick.width - 28
+                width: lyricsFlick.width - 48
                 spacing: root.isSynced ? 28 : 16
 
                 Repeater {
@@ -334,48 +333,47 @@ Item {
                         // ---------------------------------------------------------
                         Item {
                             visible: lineDelegate.isInst
-                            width: 44
+                            width: 34
                             height: 44
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.left: lineDelegate.isRightVocal ? undefined : parent.left
                             anchors.right: lineDelegate.isRightVocal ? parent.right : undefined
 
-                            scale: lineDelegate.isActive ? 1.08 : (instHover.containsMouse ? 1.02 : 0.92)
+                            scale: lineDelegate.isActive ? 1.06 : (instHover.containsMouse ? 1.0 : 0.92)
                             Behavior on scale { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
 
-                            // Soft glowing white radial halo when active (exact ytm-rs look)
-                            Shape {
-                                id: noteGlow
-                                anchors.centerIn: parent
-                                width: 68
-                                height: 68
-                                visible: opacity > 0.01
-                                opacity: lineDelegate.isActive ? (0.48 + 0.34 * lineDelegate.instProgress) : 0.0
-                                Behavior on opacity { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
-
-                                ShapePath {
-                                    strokeWidth: 0
-                                    strokeColor: "transparent"
-                                    fillGradient: RadialGradient {
-                                        centerX: 34; centerY: 34
-                                        centerRadius: 34
-                                        focalX: 34; focalY: 34
-                                        GradientStop { position: 0.0; color: "#A8FFFFFF" }
-                                        GradientStop { position: 0.42; color: "#36FFFFFF" }
-                                        GradientStop { position: 1.0; color: "transparent" }
-                                    }
-                                    PathAngleArc {
-                                        centerX: 34; centerY: 34
-                                        radiusX: 34; radiusY: 34
-                                        startAngle: 0; sweepAngle: 360
-                                    }
+                            // Offscreen white eighth-note source for organic note-shaped bloom
+                            Item {
+                                id: glowNoteSrc
+                                anchors.fill: dimNote
+                                visible: false
+                                layer.enabled: true
+                                IconGlyph {
+                                    anchors.fill: parent
+                                    name: "music-note"
+                                    color: "#FFFFFF"
                                 }
+                            }
+
+                            // Soft note-shaped white glow (matches ytm-rs; fits well inside 24px gutter without clipping)
+                            MultiEffect {
+                                anchors.fill: dimNote
+                                source: glowNoteSrc
+                                visible: opacity > 0.01
+                                opacity: lineDelegate.isActive ? (0.55 + 0.35 * lineDelegate.instProgress) : 0.0
+                                Behavior on opacity { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+                                blurEnabled: true
+                                blur: 0.72
+                                blurMax: 32
+                                autoPaddingEnabled: true
                             }
 
                             // Dimmed base eighth-note silhouette
                             IconGlyph {
                                 id: dimNote
-                                anchors.centerIn: parent
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: lineDelegate.isRightVocal ? undefined : parent.left
+                                anchors.right: lineDelegate.isRightVocal ? parent.right : undefined
                                 name: "music-note"
                                 width: 32
                                 height: 32
