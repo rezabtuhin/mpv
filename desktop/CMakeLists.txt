@@ -106,6 +106,7 @@ qt_add_qml_module(mpv-desktop
         qml/Main.qml
         qml/components/IconGlyph.qml
         qml/components/CustomTitleBar.qml
+        qml/components/CommandPalette.qml
         qml/components/Sidebar.qml
         qml/components/MiniPlayer.qml
         qml/components/MediaCard.qml

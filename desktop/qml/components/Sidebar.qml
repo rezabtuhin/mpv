@@ -6,11 +6,9 @@ Rectangle {
     id: root
     property string activeSection: "home"
     property bool collapsed: false
-    property string searchText: ""
     property int queueCount: 0
 
     signal sectionSelected(string section)
-    signal searchEdited(string text)
     signal openFileClicked()
 
     implicitWidth: collapsed ? Theme.sidebarCollapsedWidth : Theme.sidebarWidth
@@ -35,98 +33,6 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: 10
         spacing: 6
-
-        // Search input
-        Rectangle {
-            visible: !root.collapsed
-            Layout.fillWidth: true
-            Layout.preferredHeight: 36
-            Layout.topMargin: 2
-            Layout.bottomMargin: 6
-            radius: Theme.radiusControl
-            color: Theme.panel
-            border.width: 1
-            border.color: searchField.activeFocus ? Theme.accent : Theme.hairline
-
-            HoverHandler { cursorShape: Qt.IBeamCursor }
-
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.IBeamCursor
-                onPressed: {
-                    searchField.forceActiveFocus()
-                    searchField.cursorPosition = searchField.text.length
-                }
-            }
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 8
-                spacing: 8
-
-                IconGlyph {
-                    name: "search"
-                    width: 15
-                    height: 15
-                    color: Theme.muted
-                }
-
-                TextInput {
-                    id: searchField
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    leftPadding: 1
-                    rightPadding: 1
-                    selectByMouse: true
-                    color: Theme.ink
-                    selectionColor: Theme.accent
-                    selectedTextColor: Theme.onAccent
-                    font.family: Theme.fontBody
-                    font.pixelSize: 13
-                    verticalAlignment: TextInput.AlignVCenter
-                    clip: true
-                    text: root.searchText
-                    onTextEdited: root.searchEdited(text)
-
-                    HoverHandler { cursorShape: Qt.IBeamCursor }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        x: 1
-                        text: "Search library"
-                        color: Theme.subtle
-                        font: searchField.font
-                        visible: searchField.text.length === 0
-                    }
-                }
-
-                Rectangle {
-                    visible: searchField.text.length > 0
-                    Layout.preferredWidth: 18
-                    Layout.preferredHeight: 18
-                    radius: 9
-                    color: clearSearchArea.containsMouse ? Theme.panelActive : "transparent"
-                    IconGlyph {
-                        anchors.centerIn: parent
-                        name: "close"
-                        width: 10
-                        height: 10
-                        color: Theme.muted
-                    }
-                    MouseArea {
-                        id: clearSearchArea
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            searchField.text = ""
-                            root.searchEdited("")
-                        }
-                    }
-                }
-            }
-        }
 
         // Primary navigation
         Repeater {

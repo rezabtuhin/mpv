@@ -13,6 +13,7 @@
 #include <QJsonObject>
 #include <QMetaObject>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QStandardPaths>
@@ -1153,6 +1154,283 @@ QVariantMap MediaLibrary::mediaInfoFor(const QString &path) const
         {QStringLiteral("durationText"), QString()},
         {QStringLiteral("thumbUrl"), thumbUrl(key)},
     };
+}
+
+QVariantList MediaLibrary::quickSearch(const QString &query, int limit) const
+{
+    QVariantList results;
+    if (!m_db.isOpen() || limit <= 0) return results;
+
+    const QString trimmed = query.trimmed();
+
+    // Empty query -> return recently played items (like VS Code "recently opened")
+    if (trimmed.isEmpty()) {
+        QSqlQuery q(m_db);
+        q.prepare(QStringLiteral(
+            "SELECT path, title, file_name, dir_path, kind, artist, album, duration, last_position, last_played "
+            "FROM media_items WHERE last_played > 0 "
+            "ORDER BY last_played DESC LIMIT ?"));
+        q.addBindValue(qMin(limit, 8));
+        if (q.exec()) {
+            while (q.next()) {
+                const QString path = q.value(0).toString();
+                const QString title = q.value(1).toString();
+                const QString dirPath = q.value(3).toString();
+                const QString kind = q.value(4).toString();
+                const QString artist = q.value(5).toString();
+                const QString album = q.value(6).toString();
+                const double dur = q.value(7).toDouble();
+                const double pos = q.value(8).toDouble();
+                const QString folderName = QFileInfo(dirPath).fileName();
+
+                QString subtitle;
+                if (kind == QStringLiteral("music")) {
+                    subtitle = artist;
+                    if (!album.isEmpty()) subtitle = subtitle.isEmpty() ? album : (subtitle + QStringLiteral(" · ") + album);
+                } else {
+                    subtitle = folderName;
+                }
+
+                results.append(QVariantMap{
+                    {QStringLiteral("type"), kind == QStringLiteral("music") ? QStringLiteral("music") : QStringLiteral("video")},
+                    {QStringLiteral("title"), title},
+                    {QStringLiteral("subtitle"), subtitle},
+                    {QStringLiteral("badge"), QStringLiteral("recently played")},
+                    {QStringLiteral("path"), path},
+                    {QStringLiteral("thumbUrl"), thumbUrl(path)},
+                    {QStringLiteral("durationText"), dur > 0.0 ? MpvController::formatTime(dur) : QString()},
+                    {QStringLiteral("resumePos"), (dur > 10.0 && pos > 3.0 && pos < dur * 0.96) ? pos : 0.0},
+                });
+            }
+        }
+        return results;
+    }
+
+    const QString needle = trimmed.toLower();
+    const QStringList tokens = needle.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+
+    auto scoreField = [&](const QString &hayRaw, int baseWeight) -> int {
+        if (hayRaw.isEmpty()) return 0;
+        const QString hay = hayRaw.toLower();
+        if (hay == needle) return baseWeight + 50;
+        if (hay.startsWith(needle)) return baseWeight + 35;
+
+        const int subIdx = hay.indexOf(needle);
+        if (subIdx >= 0) {
+            const bool wordBoundary = (subIdx == 0) || !hay[subIdx - 1].isLetterOrNumber();
+            return baseWeight + (wordBoundary ? 25 : 15);
+        }
+
+        // All whitespace-separated tokens match as substrings
+        if (tokens.size() > 1) {
+            bool allFound = true;
+            for (const QString &tok : tokens) {
+                if (!hay.contains(tok)) {
+                    allFound = false;
+                    break;
+                }
+            }
+            if (allFound) return baseWeight + 12;
+        }
+
+        // Fuzzy subsequence match (e.g. "br2049" -> "Blade Runner 2049")
+        if (needle.size() >= 2 && needle.size() <= 24) {
+            int qi = 0;
+            int gaps = 0;
+            int lastMatch = -1;
+            for (int hi = 0; hi < hay.size() && qi < needle.size(); ++hi) {
+                if (needle[qi] == QLatin1Char(' ')) {
+                    ++qi;
+                    --hi;
+                    continue;
+                }
+                if (hay[hi] == needle[qi]) {
+                    if (lastMatch >= 0 && hi - lastMatch > 1) ++gaps;
+                    lastMatch = hi;
+                    ++qi;
+                }
+            }
+            while (qi < needle.size() && needle[qi] == QLatin1Char(' ')) ++qi;
+            if (qi == needle.size()) {
+                return qMax(10, baseWeight - 25 - qMin(gaps * 2, 20));
+            }
+        }
+        return 0;
+    };
+
+    struct ScoredHit {
+        int score = 0;
+        qint64 lastPlayed = 0;
+        QString sortTitle;
+        QVariantMap map;
+    };
+    QVector<ScoredHit> hits;
+
+    // 1. Videos & Music tracks
+    {
+        QSqlQuery q(m_db);
+        q.exec(QStringLiteral(
+            "SELECT path, title, file_name, dir_path, kind, artist, album, duration, last_position, last_played "
+            "FROM media_items"));
+        while (q.next()) {
+            const QString path = q.value(0).toString();
+            const QString title = q.value(1).toString();
+            const QString fileName = q.value(2).toString();
+            const QString dirPath = q.value(3).toString();
+            const QString kind = q.value(4).toString();
+            const QString artist = q.value(5).toString();
+            const QString album = q.value(6).toString();
+            const double dur = q.value(7).toDouble();
+            const double pos = q.value(8).toDouble();
+            const qint64 lp = q.value(9).toLongLong();
+            const QString folderName = QFileInfo(dirPath).fileName();
+
+            int sc = scoreField(title, 80);
+            sc = qMax(sc, scoreField(fileName, 62));
+            sc = qMax(sc, scoreField(artist, 58));
+            sc = qMax(sc, scoreField(album, 52));
+            sc = qMax(sc, scoreField(folderName, 44));
+            if (sc <= 0) continue;
+            if (lp > 0) sc += 8;
+
+            QString subtitle;
+            if (kind == QStringLiteral("music")) {
+                subtitle = artist;
+                if (!album.isEmpty()) subtitle = subtitle.isEmpty() ? album : (subtitle + QStringLiteral(" · ") + album);
+            } else {
+                subtitle = folderName;
+            }
+
+            hits.append({
+                sc, lp, title,
+                QVariantMap{
+                    {QStringLiteral("type"), kind == QStringLiteral("music") ? QStringLiteral("music") : QStringLiteral("video")},
+                    {QStringLiteral("title"), title},
+                    {QStringLiteral("subtitle"), subtitle},
+                    {QStringLiteral("badge"), kind == QStringLiteral("music") ? QStringLiteral("Music") : QStringLiteral("Video")},
+                    {QStringLiteral("path"), path},
+                    {QStringLiteral("thumbUrl"), thumbUrl(path)},
+                    {QStringLiteral("durationText"), dur > 0.0 ? MpvController::formatTime(dur) : QString()},
+                    {QStringLiteral("resumePos"), (dur > 10.0 && pos > 3.0 && pos < dur * 0.96) ? pos : 0.0},
+                }
+            });
+        }
+    }
+
+    // 2. Music Albums
+    {
+        QSqlQuery q(m_db);
+        q.exec(QStringLiteral(
+            "SELECT album, MIN(artist), COUNT(*), MIN(path) FROM media_items "
+            "WHERE kind = 'music' AND album != '' GROUP BY album"));
+        while (q.next()) {
+            const QString album = q.value(0).toString();
+            const QString artist = q.value(1).toString();
+            const int cnt = q.value(2).toInt();
+            const QString sample = q.value(3).toString();
+            const int sc = qMax(scoreField(album, 70), scoreField(artist, 42));
+            if (sc <= 0) continue;
+            hits.append({
+                sc, 0, album,
+                QVariantMap{
+                    {QStringLiteral("type"), QStringLiteral("album")},
+                    {QStringLiteral("title"), album},
+                    {QStringLiteral("subtitle"), (artist.isEmpty() ? QString() : (artist + QStringLiteral(" · ")))
+                                                 + QString::number(cnt) + (cnt == 1 ? QStringLiteral(" track") : QStringLiteral(" tracks"))},
+                    {QStringLiteral("badge"), QStringLiteral("Album")},
+                    {QStringLiteral("albumName"), album},
+                    {QStringLiteral("thumbUrl"), thumbUrl(sample)},
+                }
+            });
+        }
+    }
+
+    // 3. Music Artists
+    {
+        QSqlQuery q(m_db);
+        q.exec(QStringLiteral(
+            "SELECT artist, COUNT(*), MIN(path) FROM media_items "
+            "WHERE kind = 'music' AND artist != '' GROUP BY artist"));
+        while (q.next()) {
+            const QString artist = q.value(0).toString();
+            const int cnt = q.value(1).toInt();
+            const QString sample = q.value(2).toString();
+            const int sc = scoreField(artist, 72);
+            if (sc <= 0) continue;
+            hits.append({
+                sc, 0, artist,
+                QVariantMap{
+                    {QStringLiteral("type"), QStringLiteral("artist")},
+                    {QStringLiteral("title"), artist},
+                    {QStringLiteral("subtitle"), QString::number(cnt) + (cnt == 1 ? QStringLiteral(" track") : QStringLiteral(" tracks"))},
+                    {QStringLiteral("badge"), QStringLiteral("Artist")},
+                    {QStringLiteral("artistName"), artist},
+                    {QStringLiteral("thumbUrl"), thumbUrl(sample)},
+                }
+            });
+        }
+    }
+
+    // 4. Saved Playlists
+    {
+        QSqlQuery q(m_db);
+        q.exec(QStringLiteral(
+            "SELECT p.id, p.name, COUNT(pe.id) FROM playlists p "
+            "LEFT JOIN playlist_entries pe ON pe.playlist_id = p.id GROUP BY p.id"));
+        while (q.next()) {
+            const int pid = q.value(0).toInt();
+            const QString name = q.value(1).toString();
+            const int cnt = q.value(2).toInt();
+            const int sc = scoreField(name, 74);
+            if (sc <= 0) continue;
+            hits.append({
+                sc, 0, name,
+                QVariantMap{
+                    {QStringLiteral("type"), QStringLiteral("playlist")},
+                    {QStringLiteral("title"), name},
+                    {QStringLiteral("subtitle"), QString::number(cnt) + (cnt == 1 ? QStringLiteral(" item") : QStringLiteral(" items"))},
+                    {QStringLiteral("badge"), QStringLiteral("Playlist")},
+                    {QStringLiteral("playlistId"), pid},
+                }
+            });
+        }
+    }
+
+    // 5. Network Stream History
+    {
+        QSqlQuery q(m_db);
+        q.exec(QStringLiteral("SELECT url, title, last_played FROM network_history"));
+        while (q.next()) {
+            const QString url = q.value(0).toString();
+            const QString title = q.value(1).toString();
+            const qint64 lp = q.value(2).toLongLong();
+            const int sc = qMax(scoreField(title, 66), scoreField(url, 50));
+            if (sc <= 0) continue;
+            hits.append({
+                sc, lp, title,
+                QVariantMap{
+                    {QStringLiteral("type"), QStringLiteral("stream")},
+                    {QStringLiteral("title"), title.isEmpty() ? url : title},
+                    {QStringLiteral("subtitle"), url},
+                    {QStringLiteral("badge"), QStringLiteral("Stream")},
+                    {QStringLiteral("path"), url},
+                }
+            });
+        }
+    }
+
+    std::sort(hits.begin(), hits.end(), [](const ScoredHit &a, const ScoredHit &b) {
+        if (a.score != b.score) return a.score > b.score;
+        if (a.lastPlayed != b.lastPlayed) return a.lastPlayed > b.lastPlayed;
+        return QString::compare(a.sortTitle, b.sortTitle, Qt::CaseInsensitive) < 0;
+    });
+
+    const int n = qMin(limit, static_cast<int>(hits.size()));
+    results.reserve(n);
+    for (int i = 0; i < n; ++i) {
+        results.append(hits[i].map);
+    }
+    return results;
 }
 
 void MediaLibrary::updateAlbumPalette(const QString &path)

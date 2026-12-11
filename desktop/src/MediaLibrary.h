@@ -98,6 +98,7 @@ public:
     Q_INVOKABLE QVariantList getTracksForArtist(const QString &artist) const;
     Q_INVOKABLE QStringList allMusicPaths() const;
     Q_INVOKABLE QVariantMap mediaInfoFor(const QString &path) const;
+    Q_INVOKABLE QVariantList quickSearch(const QString &query, int limit = 24) const;
     Q_INVOKABLE void updateAlbumPalette(const QString &path);
 
     Q_INVOKABLE static QString thumbUrl(const QString &path);

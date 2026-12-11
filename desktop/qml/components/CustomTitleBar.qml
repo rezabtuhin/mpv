@@ -9,11 +9,14 @@ Rectangle {
     property bool showBackButton: false
     property bool showSidebarToggle: true
     property bool sidebarCollapsed: false
+    property bool showSearchBar: true
+    property bool searchOpen: false
     property bool transparentMode: false
     property bool isMaximized: targetWindow ? (targetWindow.visibility === Window.Maximized) : false
 
     signal backClicked()
     signal sidebarToggleClicked()
+    signal searchClicked()
 
     height: Theme.titleBarHeight
     color: transparentMode ? "transparent" : (targetWindow && !targetWindow.active ? Theme.chromeInactive : Theme.chrome)
@@ -55,8 +58,77 @@ Rectangle {
         }
     }
 
-    // Centered app title (true geometric horizontal center of the window)
+    // Centered VS Code Command Center-style search bar (replaces plain title; no back/forward buttons)
+    Rectangle {
+        id: searchPill
+        visible: root.showSearchBar && !root.transparentMode
+        z: 2
+        anchors.centerIn: parent
+        width: Math.min(440, Math.max(200, parent.width - 300))
+        height: 28
+        radius: 7
+        color: searchPillArea.pressed
+            ? Theme.panelActive
+            : (searchPillArea.containsMouse || root.searchOpen ? Theme.panelHover : Theme.panel)
+        border.width: 1
+        border.color: root.searchOpen
+            ? Theme.accent
+            : (searchPillArea.containsMouse ? Theme.hairlineStrong : Theme.hairline)
+        opacity: root.searchOpen ? 0.0 : 1.0
+        Behavior on color { ColorAnimation { duration: 110 } }
+        Behavior on border.color { ColorAnimation { duration: 110 } }
+        Behavior on opacity { NumberAnimation { duration: 90 } }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 10
+            anchors.rightMargin: 10
+            spacing: 7
+
+            IconGlyph {
+                name: "search"
+                width: 13
+                height: 13
+                color: searchPillArea.containsMouse ? Theme.inkSoft : Theme.muted
+                Behavior on color { ColorAnimation { duration: 110 } }
+            }
+
+            Text {
+                Layout.fillWidth: true
+                text: root.titleText
+                color: (targetWindow && !targetWindow.active)
+                    ? Theme.subtle
+                    : (searchPillArea.containsMouse ? Theme.ink : Theme.inkSoft)
+                font.family: Theme.fontBody
+                font.pixelSize: 13
+                font.weight: Font.Medium
+                elide: Text.ElideRight
+                Behavior on color { ColorAnimation { duration: 110 } }
+            }
+
+            Text {
+                visible: searchPill.width >= 260
+                text: "Ctrl+K"
+                color: searchPillArea.containsMouse ? Theme.muted : Theme.subtle
+                font.family: Theme.fontMono
+                font.pixelSize: 10
+                opacity: searchPillArea.containsMouse ? 0.95 : 0.65
+                Behavior on opacity { NumberAnimation { duration: 110 } }
+            }
+        }
+
+        MouseArea {
+            id: searchPillArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.searchClicked()
+        }
+    }
+
+    // Fallback plain centered title if search bar is hidden
     Text {
+        visible: !root.showSearchBar || root.transparentMode
         anchors.centerIn: parent
         width: Math.min(implicitWidth, Math.max(80, parent.width - 280))
         horizontalAlignment: Text.AlignHCenter

@@ -88,6 +88,7 @@ signals:
     void openFileRequested();
     void openUrlRequested();
     void openTracksDrawerRequested();
+    void openCommandPaletteRequested(const QString &initialText);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override
@@ -100,6 +101,16 @@ protected:
         const int key = ke->key();
         const Qt::KeyboardModifiers mods = ke->modifiers();
 
+        // Command Palette shortcuts (Ctrl+K, Ctrl+P, Ctrl+Shift+P) work from anywhere
+        if (mods == Qt::ControlModifier && (key == Qt::Key_K || key == Qt::Key_P)) {
+            emit openCommandPaletteRequested(QString());
+            return true;
+        }
+        if (mods == (Qt::ControlModifier | Qt::ShiftModifier) && key == Qt::Key_P) {
+            emit openCommandPaletteRequested(QStringLiteral(">"));
+            return true;
+        }
+
         // Check if a visible text input currently owns keyboard focus
         QQuickItem *focused = m_window->activeFocusItem();
         const bool typingInText = focused && focused->isVisible()
@@ -107,8 +118,10 @@ protected:
 
         if (typingInText) {
             if (key == Qt::Key_Escape) {
+                if (m_window->property("modalDialogOpen").toBool()) {
+                    return false;
+                }
                 focused->setFocus(false);
-                // Also let dialogs close on Escape
                 return false;
             }
             return false;

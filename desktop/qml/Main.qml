@@ -97,7 +97,7 @@ Window {
     property string lastLyricsPath: ""
     property string pendingFolderKind: "video"
     property int pendingPlaylistId: -1
-    readonly property bool modalDialogOpen: openUrlDialog.opened
+    readonly property bool modalDialogOpen: openUrlDialog.opened || commandPalette.opened
 
     Behavior on theaterProgress {
         NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
@@ -266,10 +266,12 @@ Window {
             showBackButton: false
             showSidebarToggle: true
             sidebarCollapsed: sidebar.collapsed
+            searchOpen: commandPalette.opened
             onSidebarToggleClicked: {
                 sidebar.collapsed = !sidebar.collapsed
                 saveWindowTimer.restart()
             }
+            onSearchClicked: commandPalette.open("")
         }
 
         RowLayout {
@@ -285,10 +287,8 @@ Window {
                 Layout.minimumWidth: implicitWidth
                 Layout.maximumWidth: implicitWidth
                 activeSection: appWindow.currentSection
-                searchText: mediaLib.searchQuery
                 queueCount: mpv.playlistCount
                 onSectionSelected: (sec) => appWindow.currentSection = sec
-                onSearchEdited: (txt) => mediaLib.searchQuery = txt
                 onOpenFileClicked: openFileDialog.open()
             }
 
@@ -570,9 +570,17 @@ Window {
             appWindow.toggleFullscreenMode()
         }
         function onEscapeRequested() {
-            if (appWindow.drawerOpen) appWindow.drawerOpen = false
+            if (commandPalette.opened) commandPalette.close()
+            else if (appWindow.drawerOpen) appWindow.drawerOpen = false
             else if (windowHelper.isFullscreen(appWindow)) appWindow.exitFullscreen()
             else if (appWindow.theaterMode) appWindow.leaveTheater()
+        }
+        function onOpenCommandPaletteRequested(prefix) {
+            if (commandPalette.opened && prefix === "") {
+                commandPalette.close()
+            } else {
+                commandPalette.open(prefix)
+            }
         }
         function onOpenFileRequested() { openFileDialog.open() }
         function onOpenUrlRequested() { openUrlDialog.open() }
@@ -619,8 +627,45 @@ Window {
     }
 
     // =========================================================================
-    // DIALOGS
+    // DIALOGS & COMMAND PALETTE
     // =========================================================================
+    CommandPalette {
+        id: commandPalette
+        z: 60
+        onPlayMedia: (p, pos) => appWindow.playMediaFile(p, pos, true)
+        onEnqueueMedia: (p) => mpv.openFile(p, true, 0)
+        onPlayTracks: (paths, idx, openTh) => appWindow.playTrackList(paths, idx, openTh)
+        onPlayUrl: (u) => {
+            mediaLib.recordNetworkStream(u, "")
+            mpv.openUrl(u, false)
+            appWindow.theaterMode = true
+            playerHud.wakeHud()
+        }
+        onNavigateSection: (sec) => {
+            if (appWindow.theaterMode) appWindow.leaveTheater()
+            appWindow.currentSection = sec
+        }
+        onOpenFileRequested: openFileDialog.open()
+        onOpenUrlRequested: openUrlDialog.open()
+        onToggleSidebarRequested: {
+            sidebar.collapsed = !sidebar.collapsed
+            saveWindowTimer.restart()
+        }
+        onToggleFullscreenRequested: appWindow.toggleFullscreenMode()
+        onToggleTheaterRequested: {
+            if (appWindow.theaterMode) appWindow.leaveTheater()
+            else appWindow.enterTheater()
+        }
+        onSetAudioRightPaneRequested: (pane) => appWindow.audioRightPane = pane
+        onShuffleAllMusicRequested: {
+            var all = mediaLib.allMusicPaths()
+            if (all.length > 0) {
+                appWindow.playTrackList(all, 0, true)
+                mpv.toggleShuffle()
+            }
+        }
+    }
+
     OpenUrlDialog {
         id: openUrlDialog
         onStreamSubmitted: (url) => {
