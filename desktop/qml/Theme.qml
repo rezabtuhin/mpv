@@ -115,7 +115,7 @@ QtObject {
     readonly property int titleBarHeight: 44
     readonly property int sidebarWidth: 236
     readonly property int sidebarCollapsedWidth: 68
-    readonly property int miniPlayerHeight: 78
+    readonly property int miniPlayerHeight: 96
     readonly property int pagePadding: 26
     readonly property int resizeMargin: 5
 

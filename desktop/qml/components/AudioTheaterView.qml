@@ -297,19 +297,56 @@ Item {
             }
         }
 
-        // Metadata block aligned cleanly with the Album Art left edge
+        // Metadata block aligned cleanly with the Album Art left edge (Audio-only Love button beside title)
         Column {
             width: parent.width
             spacing: 4
 
-            Text {
+            RowLayout {
                 width: parent.width
-                text: root.displayTitle
-                color: "#FFFFFF"
-                font.family: Theme.fontDisplay
-                font.pixelSize: root.coverSize < 260 ? 20 : 25
-                font.weight: Font.Bold
-                elide: Text.ElideRight
+                spacing: 10
+
+                Text {
+                    Layout.fillWidth: true
+                    text: root.displayTitle
+                    color: "#FFFFFF"
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: root.coverSize < 260 ? 20 : 25
+                    font.weight: Font.Bold
+                    elide: Text.ElideRight
+                }
+
+                Rectangle {
+                    id: theaterHeartBtn
+                    visible: mpv.hasMedia && !mpv.hasVideo && mpv.currentPath.length > 0
+                    readonly property bool isLikedTrack: (mediaLib.statsRevision >= 0)
+                        ? mediaLib.isLiked(mpv.currentPath) : false
+                    Layout.preferredWidth: 34
+                    Layout.preferredHeight: 34
+                    radius: 17
+                    color: thHeartArea.pressed ? "#30FFFFFF" : (thHeartArea.containsMouse ? "#1EFFFFFF" : "transparent")
+                    scale: thHeartArea.pressed ? 0.85 : (isLikedTrack ? 1.05 : 1.0)
+                    Behavior on color { ColorAnimation { duration: 110 } }
+                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+
+                    IconGlyph {
+                        anchors.centerIn: parent
+                        name: theaterHeartBtn.isLikedTrack ? "heart-filled" : "heart"
+                        width: 20
+                        height: 20
+                        strokeWidth: 1.9
+                        color: theaterHeartBtn.isLikedTrack ? "#FF375F" : (thHeartArea.containsMouse ? "#FFFFFF" : "#AAFFFFFF")
+                        Behavior on color { ColorAnimation { duration: 130 } }
+                    }
+
+                    MouseArea {
+                        id: thHeartArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: mediaLib.toggleLike(mpv.currentPath)
+                    }
+                }
             }
 
             Text {

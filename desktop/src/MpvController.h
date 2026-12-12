@@ -247,6 +247,7 @@ signals:
 
     void toastMessage(const QString &message);
     void playbackProgress(const QString &path, const QString &title, double position, double duration, bool isVideo);
+    void audioPlayCounted(const QString &path);
     void playbackStateUpdated(const QString &path, const QVariantMap &state);
     void sessionQueueUpdated(const QStringList &paths, int currentIndex, bool shuffled, const QString &loopMode);
     void fileStarted(const QString &path);
@@ -303,6 +304,9 @@ private:
 
     double m_position = 0.0;
     double m_duration = 0.0;
+    double m_playCountAccumSec = 0.0;
+    double m_playCountLastPos = -1.0;
+    bool m_playCountedForTrack = false;
     double m_volume = 100.0;
     bool m_muted = false;
     double m_speed = 1.0;

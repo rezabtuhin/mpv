@@ -516,10 +516,10 @@ Window {
                     id: miniPlayer
                     z: 12
                     visible: mpv.hasMedia
-                    width: Math.min(parent.width - 36, 680)
+                    width: Math.min(parent.width - 36, 740)
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 16
+                    anchors.bottomMargin: 18
                     opacity: Math.max(0.0, Math.min(1.0, 1.0 - appWindow.theaterProgress * 1.6))
                     onExpandRequested: appWindow.enterTheater()
                     onQueueRequested: appWindow.currentSection = "queue"
@@ -544,7 +544,7 @@ Window {
         z: 10
     }
 
-    // Concentric rounded alpha mask for live video preview while docked inside MiniPlayer (outer 20 - 8 padding = 12)
+    // Concentric rounded alpha mask for live video preview while docked inside MiniPlayer (outer 24 - 12 padding = 12)
     Rectangle {
         id: miniVideoMask
         width: mpvVideo.miniW
@@ -568,11 +568,11 @@ Window {
         readonly property bool showingVideo: mpv.hasMedia && mpv.hasVideo
         opacity: showingVideo ? 1.0 : 0.0
 
-        // Fully reactive window coordinates mathematically locked to miniPlayer.videoSlotItem at (8, 8)
-        readonly property real miniX: contentArea.x + miniPlayer.x + 8
-        readonly property real miniY: Theme.titleBarHeight + miniPlayer.y + 8
-        readonly property real miniW: mpv.hasVideo ? 110 : 62
-        readonly property real miniH: 62
+        // Fully reactive window coordinates mathematically locked to miniPlayer.videoSlotItem at (12, 12)
+        readonly property real miniX: contentArea.x + miniPlayer.x + 12
+        readonly property real miniY: Theme.titleBarHeight + miniPlayer.y + 12
+        readonly property real miniW: mpv.hasVideo ? 128 : 72
+        readonly property real miniH: 72
         readonly property bool useFullCanvas: appWindow.theaterMode || appWindow.theaterAnimating
 
         // Clip live video preview to exact concentric radius: 12 while docked in MiniPlayer; zero overhead in Theater

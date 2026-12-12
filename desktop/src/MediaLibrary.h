@@ -18,14 +18,18 @@ class MediaLibrary : public QObject {
     Q_PROPERTY(QString searchQuery READ searchQuery WRITE setSearchQuery NOTIFY searchQueryChanged)
     Q_PROPERTY(QString videoSort READ videoSort WRITE setVideoSort NOTIFY libraryChanged)
     Q_PROPERTY(QString musicSort READ musicSort WRITE setMusicSort NOTIFY libraryChanged)
+    Q_PROPERTY(bool musicSortAsc READ musicSortAsc WRITE setMusicSortAsc NOTIFY libraryChanged)
 
     Q_PROPERTY(QVariantList continueWatching READ continueWatching NOTIFY libraryChanged)
     Q_PROPERTY(QVariantList recentItems READ recentItems NOTIFY libraryChanged)
     Q_PROPERTY(QVariantList videoFolders READ videoFolders NOTIFY libraryChanged)
     Q_PROPERTY(QVariantList videoItems READ videoItems NOTIFY libraryChanged)
     Q_PROPERTY(QVariantList musicTracks READ musicTracks NOTIFY libraryChanged)
+    Q_PROPERTY(QVariantList likedSongs READ likedSongs NOTIFY libraryChanged)
+    Q_PROPERTY(int likedCount READ likedCount NOTIFY libraryChanged)
     Q_PROPERTY(QVariantList musicAlbums READ musicAlbums NOTIFY libraryChanged)
     Q_PROPERTY(QVariantList musicArtists READ musicArtists NOTIFY libraryChanged)
+    Q_PROPERTY(int statsRevision READ statsRevision NOTIFY statsRevisionChanged)
     Q_PROPERTY(QVariantList savedPlaylists READ savedPlaylists NOTIFY playlistsChanged)
     Q_PROPERTY(QVariantList networkHistory READ networkHistory NOTIFY networkHistoryChanged)
     Q_PROPERTY(QVariantList libraryFolders READ libraryFolders NOTIFY foldersChanged)
@@ -50,14 +54,20 @@ public:
 
     QString musicSort() const { return m_musicSort; }
     void setMusicSort(const QString &sort);
+    bool musicSortAsc() const { return m_musicSortAsc; }
+    void setMusicSortAsc(bool asc);
+    Q_INVOKABLE void toggleMusicSort(const QString &column);
 
     QVariantList continueWatching() const { return m_continueWatching; }
     QVariantList recentItems() const { return m_recentItems; }
     QVariantList videoFolders() const { return m_videoFolders; }
     QVariantList videoItems() const { return m_videoItems; }
     QVariantList musicTracks() const { return m_musicTracks; }
+    QVariantList likedSongs() const { return m_likedSongs; }
+    int likedCount() const { return m_likedSongs.size(); }
     QVariantList musicAlbums() const { return m_musicAlbums; }
     QVariantList musicArtists() const { return m_musicArtists; }
+    int statsRevision() const { return m_statsRevision; }
     QVariantList savedPlaylists() const { return m_savedPlaylists; }
     QVariantList networkHistory() const { return m_networkHistory; }
     QVariantList libraryFolders() const { return m_libraryFolders; }
@@ -75,6 +85,10 @@ public:
 
     Q_INVOKABLE void recordProgress(const QString &path, const QString &title,
                                     double position, double duration, bool isVideo);
+    Q_INVOKABLE void incrementPlayCount(const QString &path);
+    Q_INVOKABLE bool toggleLike(const QString &path);
+    Q_INVOKABLE bool isLiked(const QString &path) const;
+    Q_INVOKABLE int playCountFor(const QString &path) const;
     Q_INVOKABLE void savePlaybackState(const QString &path, const QVariantMap &state);
     Q_INVOKABLE QVariantMap playbackStateFor(const QString &path) const;
     Q_INVOKABLE void saveSessionQueue(const QStringList &paths, int currentIndex, bool shuffled, const QString &loopMode);
@@ -114,6 +128,7 @@ signals:
     void networkHistoryChanged();
     void foldersChanged();
     void albumPaletteChanged();
+    void statsRevisionChanged();
 
 private:
     bool initDatabase();
@@ -144,14 +159,17 @@ private:
     QString m_searchQuery;
     QString m_videoSort = QStringLiteral("title");
     QString m_musicSort = QStringLiteral("title");
+    bool m_musicSortAsc = true;
 
     QVariantList m_continueWatching;
     QVariantList m_recentItems;
     QVariantList m_videoFolders;
     QVariantList m_videoItems;
     QVariantList m_musicTracks;
+    QVariantList m_likedSongs;
     QVariantList m_musicAlbums;
     QVariantList m_musicArtists;
+    int m_statsRevision = 0;
     QVariantList m_savedPlaylists;
     struct AdaptivePalette {
         QColor primary{QStringLiteral("#252230")};

@@ -11,7 +11,7 @@ Item {
 
     height: Theme.miniPlayerHeight
 
-    // Deep diffused macOS Liquid Glass elevation shadow (videoSlot stays mathematically locked at x=10, y=8)
+    // Deep diffused macOS Liquid Glass elevation shadow (videoSlot stays mathematically locked at x=12, y=12)
     MultiEffect {
         anchors.fill: shadowSource
         source: shadowSource
@@ -26,7 +26,7 @@ Item {
     Rectangle {
         id: shadowSource
         anchors.fill: parent
-        radius: 20
+        radius: 24
         color: Theme.glassFill
         visible: false
         layer.enabled: true
@@ -36,7 +36,7 @@ Item {
     Rectangle {
         id: cardBg
         anchors.fill: parent
-        radius: 20
+        radius: 24
         color: Theme.glassFill
         border.width: 1
         border.color: Theme.glassRim
@@ -49,7 +49,7 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            height: 30
+            height: 32
             radius: parent.radius
             gradient: Gradient {
                 GradientStop { position: 0.0; color: Theme.isDark ? "#18FFFFFF" : "#A8FFFFFF" }
@@ -62,8 +62,8 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.leftMargin: 18
-            anchors.rightMargin: 18
+            anchors.leftMargin: 22
+            anchors.rightMargin: 22
             anchors.topMargin: 1
             height: 1
             color: Theme.isDark ? "#2AFFFFFF" : "#DDFFFFFF"
@@ -78,18 +78,18 @@ Item {
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 8
-            anchors.rightMargin: 14
-            anchors.topMargin: 8
-            anchors.bottomMargin: 8
-            spacing: 12
+            anchors.leftMargin: 12
+            anchors.rightMargin: 20
+            anchors.topMargin: 12
+            anchors.bottomMargin: 12
+            spacing: 16
 
-            // Live video preview slot (Main.qml docks MpvVideoItem right on top of (8, 8)!)
-            // or Album art when playing audio-only — exact concentric radius: 20 - 8 = 12
+            // Live video preview slot (Main.qml docks MpvVideoItem right on top of (12, 12)!)
+            // or Album art when playing audio-only — exact concentric radius: 24 - 12 = 12
             Item {
                 id: videoSlot
-                Layout.preferredWidth: mpv.hasVideo ? 110 : 62
-                Layout.preferredHeight: 62
+                Layout.preferredWidth: mpv.hasVideo ? 128 : 72
+                Layout.preferredHeight: 72
 
                 Rectangle {
                     id: slotMask
@@ -174,16 +174,17 @@ Item {
                 }
             }
 
-            // Center column: title + seekbar + transport controls
+            // Center column: title + seekbar + transport controls (exact 24 + 4 + 12 + 4 + 28 = 72px)
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: 3
+                spacing: 4
 
                 // Title & tabular timecode row
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 8
+                    Layout.preferredHeight: 24
+                    spacing: 10
                     readonly property var trackMeta: mpv.currentPath.length > 0 ? mediaLib.mediaInfoFor(mpv.currentPath) : ({})
                     readonly property real effectiveDuration: mpv.duration > 0 ? mpv.duration : (trackMeta.duration || 0)
 
@@ -195,6 +196,38 @@ Item {
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                         Layout.fillWidth: true
+                    }
+
+                    // Audio-only Love (Heart) toggle right inside MiniPlayer
+                    Rectangle {
+                        id: miniHeartBtn
+                        visible: mpv.hasMedia && !mpv.hasVideo && mpv.currentPath.length > 0
+                        readonly property bool isLikedTrack: (mediaLib.statsRevision >= 0)
+                            ? mediaLib.isLiked(mpv.currentPath) : false
+                        Layout.preferredWidth: 24
+                        Layout.preferredHeight: 24
+                        radius: 12
+                        color: miniHeartArea.containsMouse ? Theme.capsuleHover : "transparent"
+                        scale: miniHeartArea.pressed ? 0.84 : (isLikedTrack ? 1.0 : 0.96)
+                        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
+
+                        IconGlyph {
+                            anchors.centerIn: parent
+                            name: miniHeartBtn.isLikedTrack ? "heart-filled" : "heart"
+                            width: 14
+                            height: 14
+                            strokeWidth: 1.8
+                            color: miniHeartBtn.isLikedTrack ? "#FF375F" : (miniHeartArea.containsMouse ? Theme.ink : Theme.muted)
+                            Behavior on color { ColorAnimation { duration: 120 } }
+                        }
+
+                        MouseArea {
+                            id: miniHeartArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: mediaLib.toggleLike(mpv.currentPath)
+                        }
                     }
 
                     Text {
@@ -209,7 +242,7 @@ Item {
                 Item {
                     id: scrubBar
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 14
+                    Layout.preferredHeight: 12
 
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
@@ -260,10 +293,11 @@ Item {
                     }
                 }
 
-                // Bottom transport row
+                // Bottom transport row (generous breathing room & grouped controls)
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 2
+                    Layout.preferredHeight: 28
+                    spacing: 6
                     readonly property var trackMeta: mpv.currentPath.length > 0 ? mediaLib.mediaInfoFor(mpv.currentPath) : ({})
                     readonly property string subArtist: mpv.artist || trackMeta.artist || ""
                     readonly property string subAlbum: mpv.album || trackMeta.album || ""
@@ -283,7 +317,8 @@ Item {
                         font.family: Theme.fontBody
                         font.pixelSize: 12
                         elide: Text.ElideRight
-                        Layout.leftMargin: 6
+                        Layout.leftMargin: 10
+                        Layout.rightMargin: 10
                         Layout.fillWidth: true
                     }
                     Item { visible: parent.subArtist.length === 0; Layout.fillWidth: true }
@@ -295,9 +330,9 @@ Item {
                     }
 
                     Item {
-                        visible: root.width >= 520
-                        Layout.preferredWidth: 62
-                        Layout.preferredHeight: 16
+                        visible: root.width >= 560
+                        Layout.preferredWidth: 68
+                        Layout.preferredHeight: 18
                         Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.left: parent.left
@@ -323,6 +358,16 @@ Item {
                         }
                     }
 
+                    // Subtle visual divider between Volume and Right Utility Controls
+                    Rectangle {
+                        visible: root.width >= 560
+                        Layout.preferredWidth: 1
+                        Layout.preferredHeight: 16
+                        Layout.leftMargin: 4
+                        Layout.rightMargin: 4
+                        color: Theme.hairline
+                    }
+
                     MiniBtn {
                         iconName: "shuffle"
                         active: mpv.shuffled
@@ -346,9 +391,11 @@ Item {
         property bool active: false
         signal clicked()
 
-        width: 26
-        height: 26
-        radius: 13
+        width: 28
+        height: 28
+        Layout.preferredWidth: 28
+        Layout.preferredHeight: 28
+        radius: 14
         color: btnArea.pressed ? Theme.capsulePressed : (btnArea.containsMouse ? Theme.capsuleHover : "transparent")
         scale: btnArea.pressed ? 0.90 : 1.0
         Behavior on color { ColorAnimation { duration: 100 } }

@@ -120,6 +120,8 @@ QVariantMap rowToMediaMap(const QSqlQuery &q)
         {QStringLiteral("lastPositionText"), MpvController::formatTime(lastPos)},
         {QStringLiteral("progress"), progress},
         {QStringLiteral("lastPlayed"), q.value(13).toLongLong()},
+        {QStringLiteral("playCount"), q.value(14).toInt()},
+        {QStringLiteral("liked"), q.value(15).toInt() != 0},
         {QStringLiteral("thumbUrl"), MediaLibrary::thumbUrl(path)},
     };
 }
@@ -371,9 +373,48 @@ bool MediaLibrary::initDatabase()
         "  last_position REAL DEFAULT 0,"
         "  last_played INTEGER DEFAULT 0,"
         "  play_count INTEGER DEFAULT 0,"
+        "  liked INTEGER DEFAULT 0,"
+        "  liked_at INTEGER DEFAULT 0,"
         "  added_at INTEGER DEFAULT 0,"
         "  probed INTEGER DEFAULT 0"
         ")"));
+
+    q.exec(QStringLiteral(
+        "CREATE TABLE IF NOT EXISTS app_meta ("
+        "  k TEXT PRIMARY KEY,"
+        "  v TEXT NOT NULL"
+        ")"));
+
+    // Migrate existing library.db schemas cleanly (add liked/liked_at columns & normalize old inflated play_counts once)
+    {
+        bool hasLiked = false;
+        bool hasLikedAt = false;
+        QSqlQuery pragma(m_db);
+        if (pragma.exec(QStringLiteral("PRAGMA table_info(media_items)"))) {
+            while (pragma.next()) {
+                const QString col = pragma.value(1).toString();
+                if (col == QStringLiteral("liked")) hasLiked = true;
+                else if (col == QStringLiteral("liked_at")) hasLikedAt = true;
+            }
+        }
+        if (!hasLiked) {
+            q.exec(QStringLiteral("ALTER TABLE media_items ADD COLUMN liked INTEGER DEFAULT 0"));
+        }
+        if (!hasLikedAt) {
+            q.exec(QStringLiteral("ALTER TABLE media_items ADD COLUMN liked_at INTEGER DEFAULT 0"));
+        }
+
+        QSqlQuery chk(m_db);
+        chk.prepare(QStringLiteral("SELECT v FROM app_meta WHERE k = 'play_count_v2_normalized'"));
+        if (!chk.exec() || !chk.next()) {
+            // Prior versions incremented play_count on every 3s progress save; normalize previously played songs to 1.
+            q.exec(QStringLiteral("UPDATE media_items SET play_count = CASE WHEN last_played > 0 THEN 1 ELSE 0 END WHERE kind = 'music' AND play_count > 1"));
+            q.exec(QStringLiteral("UPDATE media_items SET play_count = 0 WHERE kind != 'music'"));
+            QSqlQuery ins(m_db);
+            ins.prepare(QStringLiteral("INSERT OR REPLACE INTO app_meta(k, v) VALUES('play_count_v2_normalized', '1')"));
+            ins.exec();
+        }
+    }
 
     q.exec(QStringLiteral(
         "CREATE TABLE IF NOT EXISTS playlists ("
@@ -454,6 +495,27 @@ void MediaLibrary::setMusicSort(const QString &sort)
 {
     if (m_musicSort == sort) return;
     m_musicSort = sort;
+    reloadAllModels();
+}
+
+void MediaLibrary::setMusicSortAsc(bool asc)
+{
+    if (m_musicSortAsc == asc) return;
+    m_musicSortAsc = asc;
+    reloadAllModels();
+}
+
+void MediaLibrary::toggleMusicSort(const QString &column)
+{
+    if (m_musicSort == column) {
+        m_musicSortAsc = !m_musicSortAsc;
+    } else {
+        m_musicSort = column;
+        // Text columns default to A -> Z (ascending); numeric / boolean columns default to highest / liked first (descending)
+        m_musicSortAsc = (column == QStringLiteral("title")
+                       || column == QStringLiteral("artist")
+                       || column == QStringLiteral("album"));
+    }
     reloadAllModels();
 }
 
@@ -739,13 +801,12 @@ void MediaLibrary::recordProgress(const QString &path, const QString &title,
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral(
         "INSERT INTO media_items(path, title, file_name, dir_path, kind, duration, file_size, mtime, last_position, last_played, play_count, added_at) "
-        "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?) "
+        "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?) "
         "ON CONFLICT(path) DO UPDATE SET "
         "  title = CASE WHEN media_items.title = '' THEN excluded.title ELSE media_items.title END, "
         "  duration = CASE WHEN excluded.duration > 0 THEN excluded.duration ELSE media_items.duration END, "
         "  last_position = excluded.last_position, "
-        "  last_played = excluded.last_played, "
-        "  play_count = media_items.play_count + 1"
+        "  last_played = excluded.last_played"
     ));
     q.addBindValue(clean);
     q.addBindValue(displayTitle);
@@ -761,6 +822,100 @@ void MediaLibrary::recordProgress(const QString &path, const QString &title,
     q.exec();
 
     reloadAllModels();
+}
+
+void MediaLibrary::incrementPlayCount(const QString &path)
+{
+    if (!m_db.isOpen() || path.isEmpty()) return;
+    if (path.contains(QStringLiteral("://")) && !path.startsWith(QStringLiteral("file://"))) return;
+
+    const QString clean = normalizeLocalPath(path);
+    if (!isAudioFile(clean)) return;
+
+    const QFileInfo fi(clean);
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral(
+        "INSERT INTO media_items(path, title, file_name, dir_path, kind, file_size, mtime, last_played, play_count, added_at) "
+        "VALUES(?, ?, ?, ?, 'music', ?, ?, ?, 1, ?) "
+        "ON CONFLICT(path) DO UPDATE SET "
+        "  play_count = COALESCE(media_items.play_count, 0) + 1, "
+        "  last_played = excluded.last_played"
+    ));
+    q.addBindValue(clean);
+    q.addBindValue(cleanTitleFromFilename(fi.fileName()));
+    q.addBindValue(fi.fileName());
+    q.addBindValue(QDir::cleanPath(fi.absolutePath()));
+    q.addBindValue(fi.exists() ? fi.size() : 0);
+    q.addBindValue(fi.exists() ? fi.lastModified().toSecsSinceEpoch() : 0);
+    q.addBindValue(now);
+    q.addBindValue(now);
+    if (q.exec()) {
+        ++m_statsRevision;
+        reloadAllModels();
+        emit statsRevisionChanged();
+    }
+}
+
+bool MediaLibrary::toggleLike(const QString &path)
+{
+    if (!m_db.isOpen() || path.isEmpty()) return false;
+    if (path.contains(QStringLiteral("://")) && !path.startsWith(QStringLiteral("file://"))) return false;
+
+    const QString clean = normalizeLocalPath(path);
+    if (!isAudioFile(clean)) return false;
+
+    const bool currentlyLiked = isLiked(clean);
+    const bool nextLiked = !currentlyLiked;
+    const QFileInfo fi(clean);
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral(
+        "INSERT INTO media_items(path, title, file_name, dir_path, kind, file_size, mtime, liked, liked_at, added_at) "
+        "VALUES(?, ?, ?, ?, 'music', ?, ?, ?, ?, ?) "
+        "ON CONFLICT(path) DO UPDATE SET "
+        "  liked = excluded.liked, "
+        "  liked_at = excluded.liked_at"
+    ));
+    q.addBindValue(clean);
+    q.addBindValue(cleanTitleFromFilename(fi.fileName()));
+    q.addBindValue(fi.fileName());
+    q.addBindValue(QDir::cleanPath(fi.absolutePath()));
+    q.addBindValue(fi.exists() ? fi.size() : 0);
+    q.addBindValue(fi.exists() ? fi.lastModified().toSecsSinceEpoch() : 0);
+    q.addBindValue(nextLiked ? 1 : 0);
+    q.addBindValue(nextLiked ? now : 0);
+    q.addBindValue(now);
+    if (q.exec()) {
+        ++m_statsRevision;
+        reloadAllModels();
+        emit statsRevisionChanged();
+    }
+    return nextLiked;
+}
+
+bool MediaLibrary::isLiked(const QString &path) const
+{
+    const QString key = normalizeMediaKey(path);
+    if (key.isEmpty()) return false;
+    auto it = m_mediaIndex.constFind(key);
+    if (it != m_mediaIndex.constEnd()) {
+        return it.value().value(QStringLiteral("liked")).toBool();
+    }
+    return false;
+}
+
+int MediaLibrary::playCountFor(const QString &path) const
+{
+    const QString key = normalizeMediaKey(path);
+    if (key.isEmpty()) return 0;
+    auto it = m_mediaIndex.constFind(key);
+    if (it != m_mediaIndex.constEnd()) {
+        return it.value().value(QStringLiteral("playCount")).toInt();
+    }
+    return 0;
 }
 
 void MediaLibrary::savePlaybackState(const QString &path, const QVariantMap &state)
@@ -1083,7 +1238,8 @@ QVariantList MediaLibrary::getVideosInFolder(const QString &dirPath) const
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral(
         "SELECT path, title, file_name, dir_path, kind, artist, album, genre, "
-        "       duration, width, height, file_size, last_position, last_played "
+        "       duration, width, height, file_size, last_position, last_played, "
+        "       COALESCE(play_count, 0), COALESCE(liked, 0) "
         "FROM media_items WHERE kind = 'video' AND dir_path = ? ORDER BY title COLLATE NOCASE ASC"
     ));
     q.addBindValue(dirPath);
@@ -1099,7 +1255,8 @@ QVariantList MediaLibrary::getTracksForAlbum(const QString &album) const
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral(
         "SELECT path, title, file_name, dir_path, kind, artist, album, genre, "
-        "       duration, width, height, file_size, last_position, last_played "
+        "       duration, width, height, file_size, last_position, last_played, "
+        "       COALESCE(play_count, 0), COALESCE(liked, 0) "
         "FROM media_items WHERE kind = 'music' AND COALESCE(NULLIF(album,''), 'Unknown album') = ? "
         "ORDER BY file_name COLLATE NOCASE ASC"
     ));
@@ -1116,9 +1273,10 @@ QVariantList MediaLibrary::getTracksForArtist(const QString &artist) const
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral(
         "SELECT path, title, file_name, dir_path, kind, artist, album, genre, "
-        "       duration, width, height, file_size, last_position, last_played "
+        "       duration, width, height, file_size, last_position, last_played, "
+        "       COALESCE(play_count, 0), COALESCE(liked, 0) "
         "FROM media_items WHERE kind = 'music' AND COALESCE(NULLIF(artist,''), 'Unknown artist') = ? "
-        "ORDER BY album COLLATE NOCASE ASC, title COLLATE NOCASE ASC"
+        "ORDER BY COALESCE(play_count, 0) DESC, album COLLATE NOCASE ASC, title COLLATE NOCASE ASC"
     ));
     q.addBindValue(artist);
     if (q.exec()) {
@@ -1496,7 +1654,8 @@ void MediaLibrary::reloadAllModels()
 
     const QString baseSelect = QStringLiteral(
         "SELECT path, title, file_name, dir_path, kind, artist, album, genre, "
-        "       duration, width, height, file_size, last_position, last_played "
+        "       duration, width, height, file_size, last_position, last_played, "
+        "       COALESCE(play_count, 0), COALESCE(liked, 0) "
         "FROM media_items ");
 
     // 1. Continue Watching
@@ -1580,10 +1739,19 @@ void MediaLibrary::reloadAllModels()
     // 5. Music tracks
     m_musicTracks.clear();
     {
-        QString order = QStringLiteral("title COLLATE NOCASE ASC");
-        if (m_musicSort == QStringLiteral("artist")) order = QStringLiteral("artist COLLATE NOCASE ASC, title COLLATE NOCASE ASC");
-        else if (m_musicSort == QStringLiteral("album")) order = QStringLiteral("album COLLATE NOCASE ASC, title COLLATE NOCASE ASC");
-        else if (m_musicSort == QStringLiteral("duration")) order = QStringLiteral("duration DESC");
+        const QString dir = m_musicSortAsc ? QStringLiteral("ASC") : QStringLiteral("DESC");
+        QString order = QStringLiteral("title COLLATE NOCASE ") + dir;
+        if (m_musicSort == QStringLiteral("artist")) {
+            order = QStringLiteral("artist COLLATE NOCASE ") + dir + QStringLiteral(", title COLLATE NOCASE ASC");
+        } else if (m_musicSort == QStringLiteral("album")) {
+            order = QStringLiteral("album COLLATE NOCASE ") + dir + QStringLiteral(", title COLLATE NOCASE ASC");
+        } else if (m_musicSort == QStringLiteral("plays")) {
+            order = QStringLiteral("COALESCE(play_count, 0) ") + dir + QStringLiteral(", title COLLATE NOCASE ASC");
+        } else if (m_musicSort == QStringLiteral("liked")) {
+            order = QStringLiteral("COALESCE(liked, 0) ") + dir + QStringLiteral(", COALESCE(liked_at, 0) DESC, title COLLATE NOCASE ASC");
+        } else if (m_musicSort == QStringLiteral("duration")) {
+            order = QStringLiteral("duration ") + dir + QStringLiteral(", title COLLATE NOCASE ASC");
+        }
 
         QSqlQuery q(m_db);
         q.prepare(baseSelect + QStringLiteral(
@@ -1595,6 +1763,23 @@ void MediaLibrary::reloadAllModels()
         q.addBindValue(like);
         if (q.exec()) {
             while (q.next()) m_musicTracks.append(rowToMediaMap(q));
+        }
+    }
+
+    // 5b. Liked audio songs (most recently liked first)
+    m_likedSongs.clear();
+    {
+        QSqlQuery q(m_db);
+        q.prepare(baseSelect + QStringLiteral(
+            "WHERE kind = 'music' AND COALESCE(liked, 0) = 1 "
+            "  AND (? = 0 OR title LIKE ? OR artist LIKE ? OR album LIKE ?) "
+            "ORDER BY COALESCE(liked_at, 0) DESC, title COLLATE NOCASE ASC"));
+        q.addBindValue(hasFilter ? 1 : 0);
+        q.addBindValue(like);
+        q.addBindValue(like);
+        q.addBindValue(like);
+        if (q.exec()) {
+            while (q.next()) m_likedSongs.append(rowToMediaMap(q));
         }
     }
 

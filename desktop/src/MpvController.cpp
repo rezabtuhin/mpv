@@ -267,6 +267,9 @@ void MpvController::processMpvEvents()
             m_fileLoaded = true;
             m_restoringFile = false;
             m_loadingQueue = false;
+            m_playCountAccumSec = 0.0;
+            m_playCountLastPos = m_position;
+            m_playCountedForTrack = false;
             emit hasMediaChanged();
             emitProgressNow();
             savePlaybackStateNow(true);
@@ -276,6 +279,9 @@ void MpvController::processMpvEvents()
             flushPlaybackState();
             m_fileLoaded = false;
             m_restoringFile = false;
+            m_playCountAccumSec = 0.0;
+            m_playCountLastPos = -1.0;
+            m_playCountedForTrack = false;
             break;
         default:
             break;
@@ -319,6 +325,34 @@ void MpvController::handlePropertyChange(uint64_t propId, mpv_event_property *pr
             if (!qFuzzyCompare(m_position, val)) {
                 m_position = val;
                 emit positionChanged();
+
+                // Genuine audio-only play count: accumulate real contiguous listening seconds
+                // (never double-counts pauses/seeks; resets cleanly if track loops back to start)
+                if (m_fileLoaded && !m_paused && !m_hasVideo && !m_currentPath.isEmpty()) {
+                    if (m_playCountLastPos >= 0.0) {
+                        const double delta = val - m_playCountLastPos;
+                        if (delta > 0.0 && delta <= 2.5) {
+                            m_playCountAccumSec += delta;
+                        } else if (m_playCountedForTrack && m_playCountLastPos > 10.0 && val < 2.0) {
+                            m_playCountedForTrack = false;
+                            m_playCountAccumSec = 0.0;
+                        }
+                    }
+                    m_playCountLastPos = val;
+
+                    if (!m_playCountedForTrack) {
+                        const double threshold = (m_duration > 1.0)
+                            ? qMin(25.0, qMax(4.0, m_duration * 0.35))
+                            : 15.0;
+                        if (m_playCountAccumSec >= threshold) {
+                            m_playCountedForTrack = true;
+                            emit audioPlayCounted(m_currentPath);
+                        }
+                    }
+                } else {
+                    m_playCountLastPos = val;
+                }
+
                 if (m_fileLoaded && m_progressTimer.elapsed() >= 3000) {
                     emitProgressNow();
                 }

@@ -88,6 +88,8 @@ int main(int argc, char *argv[])
 
     QObject::connect(&mpv, &MpvController::playbackProgress,
                      &library, &MediaLibrary::recordProgress);
+    QObject::connect(&mpv, &MpvController::audioPlayCounted,
+                     &library, &MediaLibrary::incrementPlayCount);
     QObject::connect(&mpv, &MpvController::playbackStateUpdated,
                      &library, &MediaLibrary::savePlaybackState);
     QObject::connect(&mpv, &MpvController::sessionQueueUpdated,
