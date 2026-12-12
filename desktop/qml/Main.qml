@@ -118,7 +118,8 @@ Window {
     property string lastLyricsPath: ""
     property string pendingFolderKind: "video"
     property int pendingPlaylistId: -1
-    readonly property bool modalDialogOpen: openUrlDialog.opened || commandPalette.opened
+    readonly property bool popupDialogOpen: openUrlDialog.opened
+    readonly property bool modalDialogOpen: openUrlDialog.opened || commandPalette.opened || settingsModal.opened
 
     Behavior on theaterProgress {
         NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
@@ -405,8 +406,13 @@ Window {
                 Layout.minimumWidth: implicitWidth
                 Layout.maximumWidth: implicitWidth
                 activeSection: appWindow.currentSection
+                settingsOpen: settingsModal.opened
                 queueCount: mpv.playlistCount
                 onSectionSelected: (sec) => {
+                    if (sec === "settings") {
+                        settingsModal.open("")
+                        return
+                    }
                     if (sec === "music" && appWindow.currentSection === "music") {
                         musicView.clearGroup()
                     }
@@ -440,7 +446,6 @@ Window {
                         case "network": return 3
                         case "queue": return 4
                         case "playlists": return 5
-                        case "settings": return 6
                         default: return 0
                         }
                     }
@@ -504,10 +509,6 @@ Window {
                             appWindow.pendingPlaylistId = plId
                             addToPlaylistDialog.open()
                         }
-                    }
-
-                    SettingsView {
-                        onAddFolderRequested: (k) => { appWindow.pendingFolderKind = k; addFolderDialog.open() }
                     }
                 }
 
@@ -740,16 +741,23 @@ Window {
         }
         function onEscapeRequested() {
             if (commandPalette.opened) commandPalette.close()
+            else if (settingsModal.opened) settingsModal.handleEscape()
             else if (appWindow.drawerOpen) appWindow.drawerOpen = false
             else if (windowHelper.isFullscreen(appWindow)) appWindow.exitFullscreen()
             else if (appWindow.theaterMode) appWindow.leaveTheater()
         }
         function onOpenCommandPaletteRequested(prefix) {
+            if (settingsModal.opened) settingsModal.close()
             if (commandPalette.opened && prefix === "") {
                 commandPalette.close()
             } else {
                 commandPalette.open(prefix)
             }
+        }
+        function onOpenSettingsRequested() {
+            if (commandPalette.opened) commandPalette.close()
+            if (settingsModal.opened) settingsModal.close()
+            else settingsModal.open("")
         }
         function onOpenFileRequested() { openFileDialog.open() }
         function onOpenUrlRequested() { openUrlDialog.open() }
@@ -797,8 +805,17 @@ Window {
     }
 
     // =========================================================================
-    // DIALOGS & COMMAND PALETTE
+    // DIALOGS, SETTINGS MODAL & COMMAND PALETTE
     // =========================================================================
+    SettingsModal {
+        id: settingsModal
+        z: 58
+        onAddFolderRequested: (k) => {
+            appWindow.pendingFolderKind = k
+            addFolderDialog.open()
+        }
+    }
+
     CommandPalette {
         id: commandPalette
         z: 60
@@ -812,6 +829,10 @@ Window {
             playerHud.wakeHud()
         }
         onNavigateSection: (sec) => {
+            if (sec === "settings") {
+                settingsModal.open("")
+                return
+            }
             if (appWindow.theaterMode) appWindow.leaveTheater()
             appWindow.currentSection = sec
         }

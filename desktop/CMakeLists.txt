@@ -121,6 +121,7 @@ qt_add_qml_module(mpv-desktop
         qml/components/PlayerHud.qml
         qml/components/TrackDrawer.qml
         qml/components/OpenUrlDialog.qml
+        qml/components/SettingsModal.qml
         qml/components/SegmentedTabs.qml
         qml/components/SmoothScrollView.qml
         qml/views/HomeView.qml
@@ -129,7 +130,6 @@ qt_add_qml_module(mpv-desktop
         qml/views/NetworkView.qml
         qml/views/QueueView.qml
         qml/views/PlaylistsView.qml
-        qml/views/SettingsView.qml
     RESOURCES
         assets/app-icon.png
         assets/app-icon-tight.png

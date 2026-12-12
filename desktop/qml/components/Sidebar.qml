@@ -5,6 +5,7 @@ import QtQuick.Layouts
 Item {
     id: root
     property string activeSection: "home"
+    property bool settingsOpen: false
     property bool collapsed: false
     property int queueCount: 0
 
@@ -105,12 +106,12 @@ Item {
 
         Item { Layout.fillHeight: true }
 
-        // Settings anchored cleanly at bottom
+        // Settings anchored cleanly at bottom (opens Settings modal)
         NavItem {
             itemId: "settings"
             label: "Settings"
             iconName: "settings"
-            selected: root.activeSection === "settings"
+            selected: root.settingsOpen
             compact: root.collapsed
             onClicked: root.sectionSelected("settings")
         }

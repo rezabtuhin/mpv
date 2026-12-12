@@ -87,7 +87,7 @@ Item {
             { type: "cmd", cmdId: "nav-network",  icon: "network",     title: "Go to Network Streams",      subtitle: "Recent URLs & streams",          keys: [] },
             { type: "cmd", cmdId: "nav-queue",    icon: "queue",       title: "Go to Play Queue",           subtitle: "Manage upcoming tracks",         keys: [] },
             { type: "cmd", cmdId: "nav-playlists",icon: "playlists",   title: "Go to Playlists",            subtitle: "Saved playlists & M3U",          keys: [] },
-            { type: "cmd", cmdId: "nav-settings", icon: "settings",    title: "Go to Settings",             subtitle: "Theme, lyrics, GPU & playback",  keys: [] },
+            { type: "cmd", cmdId: "nav-settings", icon: "settings",    title: "Open Settings",              subtitle: "Theme, lyrics, GPU & playback",  keys: ["Ctrl", ","] },
             { type: "cmd", cmdId: "shuffle-music",icon: "shuffle",     title: "Shuffle All Music",          subtitle: "Play entire music library",      keys: [] },
             { type: "cmd", cmdId: "rescan",       icon: "refresh",     title: "Rescan Media Library",       subtitle: "Refresh folders & metadata",     keys: [] },
             { type: "cmd", cmdId: "toggle-sidebar",icon: "sidebar-open",title: "Toggle Sidebar",            subtitle: "Collapse or expand navigation",  keys: [] },
@@ -169,7 +169,7 @@ Item {
                 { type: "cmd", cmdId: "nav-videos",     icon: "videos",    title: "Go to Videos",               subtitle: "", keys: [] },
                 { type: "cmd", cmdId: "nav-music",      icon: "music",     title: "Go to Music",                subtitle: "", keys: [] },
                 { type: "cmd", cmdId: "shuffle-music",  icon: "shuffle",   title: "Shuffle All Music",          subtitle: "", keys: [] },
-                { type: "cmd", cmdId: "nav-settings",   icon: "settings",  title: "Open Settings",              subtitle: "", keys: [] }
+                { type: "cmd", cmdId: "nav-settings",   icon: "settings",  title: "Open Settings",              subtitle: "", keys: ["Ctrl", ","] }
             )
 
             var recent = mediaLib.quickSearch("", 6)

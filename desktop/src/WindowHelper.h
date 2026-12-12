@@ -117,6 +117,7 @@ signals:
     void escapeRequested();
     void openFileRequested();
     void openUrlRequested();
+    void openSettingsRequested();
     void openTracksDrawerRequested();
     void openCommandPaletteRequested(const QString &initialText);
 
@@ -137,13 +138,17 @@ protected:
         const int key = ke->key();
         const Qt::KeyboardModifiers mods = ke->modifiers();
 
-        // Command Palette shortcuts (Ctrl+K, Ctrl+P, Ctrl+Shift+P) work from anywhere
+        // Command Palette & Settings shortcuts (Ctrl+K, Ctrl+P, Ctrl+Shift+P, Ctrl+,) work from anywhere
         if (mods == Qt::ControlModifier && (key == Qt::Key_K || key == Qt::Key_P)) {
             emit openCommandPaletteRequested(QString());
             return true;
         }
         if (mods == (Qt::ControlModifier | Qt::ShiftModifier) && key == Qt::Key_P) {
             emit openCommandPaletteRequested(QStringLiteral(">"));
+            return true;
+        }
+        if (mods == Qt::ControlModifier && key == Qt::Key_Comma) {
+            emit openSettingsRequested();
             return true;
         }
 
@@ -176,12 +181,18 @@ protected:
         }
 
         if (key == Qt::Key_Escape) {
-            // Let open modal popups handle Escape first if any popup is active
-            if (m_window->property("modalDialogOpen").toBool()) {
+            // Let native Qt Popup dialogs (e.g., OpenUrlDialog) handle Escape natively
+            if (m_window->property("popupDialogOpen").toBool()) {
                 return false;
             }
             emit escapeRequested();
             return true;
+        }
+
+        // While a modal overlay (CommandPalette, SettingsModal, OpenUrlDialog) is open,
+        // do not leak stray playback/window hotkeys underneath it.
+        if (m_window->property("modalDialogOpen").toBool()) {
+            return false;
         }
 
         if (key == Qt::Key_F11 || (key == Qt::Key_Return && (mods & Qt::AltModifier))) {
