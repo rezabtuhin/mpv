@@ -26,10 +26,21 @@ Popup {
     signal streamSubmitted(string url)
 
     background: Rectangle {
-        radius: Theme.radiusHero
-        color: Theme.chrome
+        radius: 18
+        color: Theme.glassFillStrong
         border.width: 1
-        border.color: Theme.hairlineStrong
+        border.color: Theme.glassRim
+
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.leftMargin: 16
+            anchors.rightMargin: 16
+            anchors.topMargin: 1
+            height: 1
+            color: Theme.isDark ? "#2AFFFFFF" : "#DDFFFFFF"
+        }
     }
 
     Overlay.modal: Rectangle {
@@ -65,10 +76,10 @@ Popup {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 42
-            radius: Theme.radiusControl
-            color: Theme.panel
-            border.width: 1
-            border.color: urlInput.activeFocus ? Theme.accent : Theme.hairlineStrong
+            radius: 11
+            color: Theme.isDark ? "#14FFFFFF" : "#A0FFFFFF"
+            border.width: 1.5
+            border.color: urlInput.activeFocus ? Theme.accent : Theme.capsuleBorder
 
             HoverHandler { cursorShape: Qt.IBeamCursor }
 
@@ -120,17 +131,20 @@ Popup {
             Item { Layout.fillWidth: true }
 
             Rectangle {
-                Layout.preferredWidth: 86
-                Layout.preferredHeight: 36
-                radius: Theme.radiusControl
-                color: cancelArea.containsMouse ? Theme.panelHover : Theme.panel
+                Layout.preferredWidth: 88
+                Layout.preferredHeight: 34
+                radius: 17
+                color: cancelArea.pressed ? Theme.capsulePressed : (cancelArea.containsMouse ? Theme.capsuleHover : Theme.capsuleBg)
                 border.width: 1
-                border.color: Theme.hairline
+                border.color: Theme.capsuleBorder
+                scale: cancelArea.pressed ? 0.96 : 1.0
+                Behavior on color { ColorAnimation { duration: 110 } }
+                Behavior on scale { NumberAnimation { duration: 90 } }
 
                 Text {
                     anchors.centerIn: parent
                     text: "Cancel"
-                    color: Theme.inkSoft
+                    color: Theme.ink
                     font.family: Theme.fontBody
                     font.pixelSize: 13
                     font.weight: Font.Medium
@@ -145,12 +159,17 @@ Popup {
             }
 
             Rectangle {
-                Layout.preferredWidth: 112
-                Layout.preferredHeight: 36
-                radius: Theme.radiusControl
+                Layout.preferredWidth: 116
+                Layout.preferredHeight: 34
+                radius: 17
                 color: urlInput.text.trim().length > 0
                     ? (playArea.containsMouse ? Theme.accentHover : Theme.accent)
                     : Theme.panelActive
+                border.width: urlInput.text.trim().length > 0 ? 1 : 0
+                border.color: "#2CFFFFFF"
+                scale: playArea.pressed ? 0.96 : 1.0
+                Behavior on color { ColorAnimation { duration: 110 } }
+                Behavior on scale { NumberAnimation { duration: 90 } }
 
                 Text {
                     anchors.centerIn: parent

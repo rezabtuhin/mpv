@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Effects
 import QtQuick.Layouts
 import "../components"
 
@@ -36,6 +37,7 @@ SmoothScrollView {
                 font.family: Theme.fontDisplay
                 font.pixelSize: 28
                 font.weight: Font.Bold
+                font.letterSpacing: -0.4
                 Layout.fillWidth: true
             }
 
@@ -63,40 +65,76 @@ SmoothScrollView {
         }
 
         // CINEMA HERO SPOTLIGHT (when media exists)
-        Rectangle {
+        Item {
             visible: root.heroItem !== null
             Layout.fillWidth: true
             Layout.preferredHeight: 276
-            radius: Theme.radiusHero
-            color: Theme.panel
-            border.width: 1
-            border.color: Theme.hairline
-            clip: true
 
-            Image {
+            // True rounded alpha mask so hero backdrop & scrims stay strictly inside Theme.radiusHero
+            Rectangle {
+                id: heroMask
                 anchors.fill: parent
-                source: root.heroItem ? root.heroItem.thumbUrl : ""
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
+                radius: Theme.radiusHero
+                color: "#FFFFFF"
+                antialiasing: true
+                visible: false
+                layer.enabled: true
+                layer.smooth: true
             }
 
-            // Left-to-right cinema scrim so left-aligned hero typography is effortlessly legible
-            Rectangle {
+            Item {
                 anchors.fill: parent
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0.0; color: "#F2101114" }
-                    GradientStop { position: 0.48; color: "#CC101114" }
-                    GradientStop { position: 1.0; color: "#44101114" }
+                layer.enabled: true
+                layer.smooth: true
+                layer.effect: MultiEffect {
+                    maskEnabled: true
+                    maskSource: heroMask
+                    maskThresholdMin: 0.5
+                    maskSpreadAtMin: 1.0
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: Theme.panel
+                }
+
+                Image {
+                    anchors.fill: parent
+                    source: root.heroItem ? root.heroItem.thumbUrl : ""
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    smooth: true
+                    mipmap: true
+                }
+
+                // Left-to-right cinema scrim so left-aligned hero typography is effortlessly legible
+                Rectangle {
+                    anchors.fill: parent
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: "#EB14151A" }
+                        GradientStop { position: 0.48; color: "#BA14151A" }
+                        GradientStop { position: 1.0; color: "#3614151A" }
+                    }
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: "transparent" }
+                        GradientStop { position: 1.0; color: "#CC14151A" }
+                    }
                 }
             }
 
+            // Crisp translucent inner specular glass rim
             Rectangle {
                 anchors.fill: parent
-                gradient: Gradient {
-                    GradientStop { position: 0.0; color: "transparent" }
-                    GradientStop { position: 1.0; color: "#D9101114" }
-                }
+                radius: Theme.radiusHero
+                color: "transparent"
+                border.width: 1
+                border.color: Theme.isDark ? "#26FFFFFF" : "#B0FFFFFF"
+                z: 4
             }
 
             ColumnLayout {
@@ -152,10 +190,15 @@ SmoothScrollView {
                     spacing: 10
 
                     Rectangle {
-                        Layout.preferredWidth: playHeroRow.implicitWidth + 30
-                        Layout.preferredHeight: 40
-                        radius: Theme.radiusControl
+                        Layout.preferredWidth: playHeroRow.implicitWidth + 32
+                        Layout.preferredHeight: 38
+                        radius: 19
                         color: heroPlayArea.containsMouse ? Theme.accentHover : Theme.accent
+                        border.width: 1
+                        border.color: "#32FFFFFF"
+                        scale: heroPlayArea.pressed ? 0.96 : 1.0
+                        Behavior on color { ColorAnimation { duration: 110 } }
+                        Behavior on scale { NumberAnimation { duration: 90 } }
 
                         RowLayout {
                             id: playHeroRow
@@ -185,10 +228,15 @@ SmoothScrollView {
                     }
 
                     Rectangle {
-                        Layout.preferredWidth: addQRow.implicitWidth + 24
-                        Layout.preferredHeight: 40
-                        radius: Theme.radiusControl
-                        color: heroQArea.containsMouse ? "#38FFFFFF" : "#22FFFFFF"
+                        Layout.preferredWidth: addQRow.implicitWidth + 28
+                        Layout.preferredHeight: 38
+                        radius: 19
+                        color: heroQArea.containsMouse ? "#3CFFFFFF" : "#24FFFFFF"
+                        border.width: 1
+                        border.color: "#36FFFFFF"
+                        scale: heroQArea.pressed ? 0.96 : 1.0
+                        Behavior on color { ColorAnimation { duration: 110 } }
+                        Behavior on scale { NumberAnimation { duration: 90 } }
 
                         RowLayout {
                             id: addQRow
@@ -292,12 +340,25 @@ SmoothScrollView {
             Layout.fillWidth: true
             spacing: 14
 
-            Text {
-                text: "Continue watching"
-                color: Theme.ink
-                font.family: Theme.fontDisplay
-                font.pixelSize: 19
-                font.weight: Font.DemiBold
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    text: "Continue watching"
+                    color: Theme.ink
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: 18
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: -0.25
+                    Layout.fillWidth: true
+                }
+                Text {
+                    text: mediaLib.continueWatching.length === 1
+                        ? "1 item"
+                        : (mediaLib.continueWatching.length + " items")
+                    color: Theme.muted
+                    font.family: Theme.fontBody
+                    font.pixelSize: 13
+                }
             }
 
             Flow {
@@ -328,12 +389,25 @@ SmoothScrollView {
             Layout.fillWidth: true
             spacing: 14
 
-            Text {
-                text: "Recent"
-                color: Theme.ink
-                font.family: Theme.fontDisplay
-                font.pixelSize: 19
-                font.weight: Font.DemiBold
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    text: "Recent"
+                    color: Theme.ink
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: 18
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: -0.25
+                    Layout.fillWidth: true
+                }
+                Text {
+                    text: mediaLib.recentItems.length === 1
+                        ? "1 item"
+                        : (mediaLib.recentItems.length + " items")
+                    color: Theme.muted
+                    font.family: Theme.fontBody
+                    font.pixelSize: 13
+                }
             }
 
             Flow {
@@ -367,23 +441,41 @@ SmoothScrollView {
         property bool primary: false
         signal clicked()
 
-        Layout.preferredWidth: hbRow.implicitWidth + 24
-        Layout.preferredHeight: 36
-        radius: Theme.radiusControl
+        Layout.preferredWidth: hbRow.implicitWidth + 28
+        Layout.preferredHeight: 34
+        radius: 17
         color: primary
             ? (hbArea.containsMouse ? Theme.accentHover : Theme.accent)
-            : (hbArea.containsMouse ? Theme.panelHover : Theme.panel)
-        border.width: primary ? 0 : 1
-        border.color: Theme.hairline
+            : (hbArea.pressed ? Theme.capsulePressed : (hbArea.containsMouse ? Theme.capsuleHover : Theme.capsuleBg))
+        border.width: 1
+        border.color: primary ? "#2EFFFFFF" : Theme.capsuleBorder
+        scale: hbArea.pressed ? 0.96 : 1.0
+        Behavior on color { ColorAnimation { duration: 110 } }
+        Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+        // Delicate Liquid Glass top specular edge
+        Rectangle {
+            visible: !parent.primary
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.leftMargin: 12
+            anchors.rightMargin: 12
+            anchors.topMargin: 1
+            height: 1
+            color: Theme.capsuleSheen
+            opacity: Theme.isDark ? 0.35 : 0.80
+        }
 
         RowLayout {
             id: hbRow
             anchors.centerIn: parent
-            spacing: 8
+            spacing: 7
             IconGlyph {
                 name: parent.parent.iconName
-                width: 14
-                height: 14
+                duotone: true
+                width: 15
+                height: 15
                 color: parent.parent.primary ? Theme.onAccent : Theme.inkSoft
             }
             Text {
@@ -391,7 +483,7 @@ SmoothScrollView {
                 color: parent.parent.primary ? Theme.onAccent : Theme.ink
                 font.family: Theme.fontBody
                 font.pixelSize: 13
-                font.weight: Font.Medium
+                font.weight: parent.parent.primary ? Font.DemiBold : Font.Medium
             }
         }
 

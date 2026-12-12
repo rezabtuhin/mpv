@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
+import QtQuick.Effects
 import QtQuick.Layouts
 import QtQuick.Window
 import MpvDesktop
@@ -15,9 +16,14 @@ Window {
     minimumWidth: 820
     minimumHeight: 540
     title: mpv.hasMedia ? (mpv.mediaTitle + " — Rez Player") : "Rez Player"
-    color: Theme.canvas
-    Behavior on color { ColorAnimation { duration: 160 } }
+    color: "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint
+
+    readonly property int winRadius: appWindow.visibility === Window.Windowed ? Theme.radiusWindow : 0
+
+    function syncWindowBlur() {
+        windowHelper.updateWindowBlur(appWindow, !appWindow.theaterMode, appWindow.winRadius, Theme.isDark)
+    }
 
     Binding {
         target: Theme
@@ -29,6 +35,19 @@ Window {
         property: "customAccent"
         value: appSettings.accentColor
     }
+    Binding {
+        target: Theme
+        property: "nativeBlur"
+        value: windowHelper.nativeBlurAvailable
+    }
+
+    Connections {
+        target: Theme
+        function onIsDarkChanged() { appWindow.syncWindowBlur() }
+    }
+
+    onWinRadiusChanged: syncWindowBlur()
+    onTheaterModeChanged: syncWindowBlur()
 
     property int lastNormalWidth: appSettings.windowWidth
     property int lastNormalHeight: appSettings.windowHeight
@@ -82,9 +101,11 @@ Window {
     Component.onCompleted: {
         Theme.isDark = appSettings.darkTheme
         Theme.customAccent = appSettings.accentColor
+        Theme.nativeBlur = windowHelper.nativeBlurAvailable
         if (appSettings.windowMaximized) {
             windowHelper.toggleMaximize(appWindow)
         }
+        syncWindowBlur()
     }
 
     property string currentSection: "home"
@@ -251,11 +272,107 @@ Window {
     }
 
     // =========================================================================
+    // LAYER 0: FULL-WINDOW SPLIT GLASSMORPHIC BACKDROP (Smoked Dark / Milky Light)
+    // =========================================================================
+    Rectangle {
+        id: windowCornerMask
+        anchors.fill: parent
+        radius: appWindow.winRadius
+        color: "#FFFFFF"
+        antialiasing: true
+        visible: false
+        layer.enabled: true
+        layer.smooth: true
+    }
+
+    Item {
+        id: glassBackdrop
+        anchors.fill: parent
+        z: 0
+        visible: appWindow.theaterProgress < 0.999
+        layer.enabled: appWindow.winRadius > 0
+        layer.smooth: true
+        layer.effect: MultiEffect {
+            maskEnabled: true
+            maskSource: windowCornerMask
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 1.0
+        }
+
+        // Left full-height frosted glass sidebar backdrop (extends cleanly behind top-left sidebar toggle)
+        Rectangle {
+            id: leftGlassPane
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: sidebar.width
+
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.sidebarGlassTop }
+                GradientStop { position: 1.0; color: Theme.sidebarGlassBottom }
+            }
+
+            // Soft upper-left ambient glass light wash
+            Rectangle {
+                anchors.fill: parent
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: Theme.isDark ? "#0AFFFFFF" : "#30FFFFFF" }
+                    GradientStop { position: 0.55; color: "#00FFFFFF" }
+                    GradientStop { position: 1.0; color: Theme.isDark ? "#08000000" : "#08000000" }
+                }
+            }
+        }
+
+        // Right smoked charcoal / milky silver frosted content backdrop
+        Rectangle {
+            anchors.left: leftGlassPane.right
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.contentGlassTop }
+                GradientStop { position: 1.0; color: Theme.contentGlassBottom }
+            }
+
+            // Delicate top ambient glass highlight sheen
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                height: 120
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Theme.isDark ? "#0AFFFFFF" : "#34FFFFFF" }
+                    GradientStop { position: 1.0; color: "#00FFFFFF" }
+                }
+            }
+        }
+
+        // Razor-crisp full-height vertical glass seam between Sidebar and Content
+        Rectangle {
+            x: sidebar.width - 1
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: 1
+            color: Theme.splitDividerShadow
+        }
+        Rectangle {
+            x: sidebar.width
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: 1
+            color: Theme.splitDivider
+        }
+    }
+
+    // =========================================================================
     // LAYER 1: LIBRARY SHELL (Title Bar + Sidebar + Views + MiniPlayer Dock)
     // =========================================================================
     ColumnLayout {
         id: libraryShell
         anchors.fill: parent
+        z: 1
         spacing: 0
         visible: appWindow.theaterProgress < 0.999
 
@@ -266,6 +383,7 @@ Window {
             showBackButton: false
             showSidebarToggle: true
             sidebarCollapsed: sidebar.collapsed
+            sidebarWidth: sidebar.width
             searchOpen: commandPalette.opened
             onSidebarToggleClicked: {
                 sidebar.collapsed = !sidebar.collapsed
@@ -402,10 +520,24 @@ Window {
     Rectangle {
         id: theaterBackdrop
         anchors.fill: parent
+        radius: appWindow.winRadius
         color: (mpv.hasMedia && !mpv.hasVideo) ? mediaLib.paletteDeep : "#000000"
         opacity: appWindow.theaterProgress
         visible: appWindow.theaterProgress > 0.001
         z: 10
+    }
+
+    // Concentric rounded alpha mask for live video preview while docked inside MiniPlayer (outer 20 - 8 padding = 12)
+    Rectangle {
+        id: miniVideoMask
+        width: mpvVideo.miniW
+        height: mpvVideo.miniH
+        radius: 12
+        color: "#FFFFFF"
+        antialiasing: true
+        visible: false
+        layer.enabled: true
+        layer.smooth: true
     }
 
     MpvVideoItem {
@@ -419,12 +551,22 @@ Window {
         readonly property bool showingVideo: mpv.hasMedia && mpv.hasVideo
         opacity: showingVideo ? 1.0 : 0.0
 
-        // Fully reactive window coordinates mathematically locked to miniPlayer.videoSlotItem
-        readonly property real miniX: contentArea.x + miniPlayer.x + 10
+        // Fully reactive window coordinates mathematically locked to miniPlayer.videoSlotItem at (8, 8)
+        readonly property real miniX: contentArea.x + miniPlayer.x + 8
         readonly property real miniY: Theme.titleBarHeight + miniPlayer.y + 8
         readonly property real miniW: mpv.hasVideo ? 110 : 62
         readonly property real miniH: 62
         readonly property bool useFullCanvas: appWindow.theaterMode || appWindow.theaterAnimating
+
+        // Clip live video preview to exact concentric radius: 12 while docked in MiniPlayer; zero overhead in Theater
+        layer.enabled: showingVideo && !useFullCanvas
+        layer.smooth: true
+        layer.effect: MultiEffect {
+            maskEnabled: true
+            maskSource: miniVideoMask
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 1.0
+        }
 
         x: !showingVideo ? 0 : (useFullCanvas ? 0 : miniX)
         y: !showingVideo ? 0 : (useFullCanvas ? 0 : miniY)
@@ -468,6 +610,16 @@ Window {
                 height: 22
                 color: "#FFFFFF"
             }
+        }
+
+        // Crisp concentric inner glass rim matching MiniPlayer artwork slot when docked
+        Rectangle {
+            anchors.fill: parent
+            visible: mpvVideo.showingVideo && !appWindow.theaterMode && !appWindow.theaterAnimating
+            radius: 12
+            color: "transparent"
+            border.width: 1
+            border.color: Theme.isDark ? "#22FFFFFF" : "#16000000"
         }
 
         MouseArea {
@@ -617,13 +769,14 @@ Window {
         MouseArea { anchors { bottom: parent.bottom; right: parent.right } width: parent.g; height: parent.g; cursorShape: Qt.SizeFDiagCursor; onPressed: appWindow.startSystemResize(Qt.BottomEdge | Qt.RightEdge) }
     }
 
-    // Subtle 1px outer frame border in windowed mode
+    // Crisp 1px outer frosted glass specular rim in windowed mode
     Rectangle {
         anchors.fill: parent
         z: 99
+        radius: appWindow.winRadius
         color: "transparent"
         border.width: appWindow.visibility === Window.Windowed ? 1 : 0
-        border.color: Theme.hairline
+        border.color: Theme.windowRim
     }
 
     // =========================================================================

@@ -25,6 +25,7 @@ find_package(OpenGL REQUIRED)
 find_package(PkgConfig QUIET)
 if(UNIX AND NOT APPLE)
     find_package(Qt6 QUIET COMPONENTS DBus)
+    find_package(KF6WindowSystem QUIET)
 endif()
 
 # Locate libmpv: prefer a local build from the parent mpv repo, then pkg-config, then system library.
@@ -157,6 +158,12 @@ if(UNIX AND NOT APPLE AND Qt6DBus_FOUND)
     )
     target_link_libraries(mpv-desktop PRIVATE Qt6::DBus)
     target_compile_definitions(mpv-desktop PRIVATE MPV_HAS_MPRIS=1)
+endif()
+
+if(UNIX AND NOT APPLE AND KF6WindowSystem_FOUND)
+    target_link_libraries(mpv-desktop PRIVATE KF6::WindowSystem)
+    target_compile_definitions(mpv-desktop PRIVATE MPV_HAS_KWINDOWEFFECTS=1)
+    message(STATUS "Enabling native KDE KWin glass backdrop blur via KF6::WindowSystem")
 endif()
 
 # Optional native display interop headers for zero-copy VAAPI/DMA-BUF hwdec on Wayland/X11

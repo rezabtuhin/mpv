@@ -1,21 +1,51 @@
 #pragma once
 
 #include <QEvent>
+#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QObject>
+#include <QPainterPath>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegion>
 #include <QWindow>
+
+#ifdef MPV_HAS_KWINDOWEFFECTS
+#include <KWindowEffects>
+#endif
 
 #include "MpvController.h"
 
 class WindowHelper : public QObject {
     Q_OBJECT
+    Q_PROPERTY(bool nativeBlurAvailable READ nativeBlurAvailable CONSTANT)
 
 public:
     explicit WindowHelper(QObject *parent = nullptr)
         : QObject(parent)
     {
+    }
+
+    bool nativeBlurAvailable() const
+    {
+#ifdef MPV_HAS_KWINDOWEFFECTS
+        const QString platform = QGuiApplication::platformName();
+        if (platform == QStringLiteral("offscreen") || platform == QStringLiteral("minimal")) {
+            return false;
+        }
+        return KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind);
+#else
+        return false;
+#endif
+    }
+
+    Q_INVOKABLE void updateWindowBlur(QWindow *win, bool enabled, int cornerRadius = 16, bool isDark = true)
+    {
+        if (!win) return;
+        m_blurEnabled = enabled;
+        m_blurRadius = cornerRadius;
+        m_blurDark = isDark;
+        applyBlur(win);
     }
 
     void attachWindow(QQuickWindow *win, MpvController *mpv)
@@ -93,6 +123,12 @@ signals:
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override
     {
+        if (watched == m_window) {
+            const QEvent::Type t = event->type();
+            if (t == QEvent::Show || t == QEvent::Expose || t == QEvent::Resize) {
+                applyBlur(m_window);
+            }
+        }
         if (watched != m_window || event->type() != QEvent::KeyPress || !m_mpv) {
             return QObject::eventFilter(watched, event);
         }
@@ -427,6 +463,43 @@ protected:
     }
 
 private:
+    void applyBlur(QWindow *win)
+    {
+#ifdef MPV_HAS_KWINDOWEFFECTS
+        if (!win) return;
+        const QString platform = QGuiApplication::platformName();
+        if (platform == QStringLiteral("offscreen") || platform == QStringLiteral("minimal")) {
+            return;
+        }
+        if (!m_blurEnabled) {
+            KWindowEffects::enableBlurBehind(win, false);
+            KWindowEffects::enableBackgroundContrast(win, false);
+            return;
+        }
+        QRegion region;
+        if (m_blurRadius > 0 && win->width() > 0 && win->height() > 0) {
+            QPainterPath path;
+            path.addRoundedRect(QRectF(0.0, 0.0, win->width(), win->height()),
+                                static_cast<qreal>(m_blurRadius),
+                                static_cast<qreal>(m_blurRadius));
+            region = QRegion(path.toFillPolygon().toPolygon());
+        }
+        KWindowEffects::enableBlurBehind(win, true, region);
+        KWindowEffects::enableBackgroundContrast(
+            win,
+            true,
+            m_blurDark ? 1.06 : 1.04,
+            m_blurDark ? 0.94 : 1.06,
+            m_blurDark ? 1.18 : 1.14,
+            region);
+#else
+        Q_UNUSED(win);
+#endif
+    }
+
     QQuickWindow *m_window = nullptr;
     MpvController *m_mpv = nullptr;
+    bool m_blurEnabled = true;
+    int m_blurRadius = 16;
+    bool m_blurDark = true;
 };

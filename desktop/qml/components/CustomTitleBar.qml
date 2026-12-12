@@ -9,6 +9,7 @@ Rectangle {
     property bool showBackButton: false
     property bool showSidebarToggle: true
     property bool sidebarCollapsed: false
+    property real sidebarWidth: Theme.sidebarWidth
     property bool showSearchBar: true
     property bool searchOpen: false
     property bool transparentMode: false
@@ -19,18 +20,7 @@ Rectangle {
     signal searchClicked()
 
     height: Theme.titleBarHeight
-    color: transparentMode ? "transparent" : (targetWindow && !targetWindow.active ? Theme.chromeInactive : Theme.chrome)
-    Behavior on color { ColorAnimation { duration: 150 } }
-
-    // Bottom hairline only in browse mode
-    Rectangle {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        height: 1
-        color: Theme.hairline
-        visible: !root.transparentMode
-    }
+    color: "transparent"
 
     // Drag (after 5px threshold) & double-click maximize/restore region
     MouseArea {
@@ -58,38 +48,59 @@ Rectangle {
         }
     }
 
-    // Centered VS Code Command Center-style search bar (replaces plain title; no back/forward buttons)
+    // Centered macOS Liquid Glass capsule search bar — stays cleanly inside the right content pane
+    // so it NEVER crosses the vertical sidebar split line or collides with window controls on narrow windows
     Rectangle {
         id: searchPill
         visible: root.showSearchBar && !root.transparentMode
         z: 2
-        anchors.centerIn: parent
-        width: Math.min(440, Math.max(200, parent.width - 300))
-        height: 28
-        radius: 7
+        readonly property real leftBound: (root.showSidebarToggle ? root.sidebarWidth : 58) + 16
+        readonly property real rightBound: root.width - 126
+        readonly property real availWidth: Math.max(120, rightBound - leftBound)
+        width: Math.min(440, availWidth)
+        x: Math.round(Math.max(leftBound, Math.min(rightBound - width, (root.width - width) / 2)))
+        anchors.verticalCenter: parent.verticalCenter
+        height: 30
+        radius: 15
         color: searchPillArea.pressed
-            ? Theme.panelActive
-            : (searchPillArea.containsMouse || root.searchOpen ? Theme.panelHover : Theme.panel)
+            ? Theme.capsulePressed
+            : (searchPillArea.containsMouse || root.searchOpen ? Theme.capsuleHover : Theme.capsuleBg)
         border.width: 1
         border.color: root.searchOpen
             ? Theme.accent
-            : (searchPillArea.containsMouse ? Theme.hairlineStrong : Theme.hairline)
+            : (searchPillArea.containsMouse ? Theme.hairlineStrong : Theme.capsuleBorder)
         opacity: root.searchOpen ? 0.0 : 1.0
+        scale: searchPillArea.pressed ? 0.99 : 1.0
         Behavior on color { ColorAnimation { duration: 110 } }
         Behavior on border.color { ColorAnimation { duration: 110 } }
         Behavior on opacity { NumberAnimation { duration: 90 } }
+        Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+        // Delicate top specular highlight
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
+            anchors.topMargin: 1
+            height: 1
+            color: Theme.capsuleSheen
+            opacity: Theme.isDark ? 0.45 : 0.85
+        }
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 10
+            anchors.leftMargin: 12
             anchors.rightMargin: 10
             spacing: 7
 
             IconGlyph {
                 name: "search"
-                width: 13
-                height: 13
-                color: searchPillArea.containsMouse ? Theme.inkSoft : Theme.muted
+                duotone: true
+                width: 14
+                height: 14
+                color: searchPillArea.containsMouse ? Theme.ink : Theme.muted
                 Behavior on color { ColorAnimation { duration: 110 } }
             }
 
@@ -106,14 +117,24 @@ Rectangle {
                 Behavior on color { ColorAnimation { duration: 110 } }
             }
 
-            Text {
+            Rectangle {
                 visible: searchPill.width >= 260
-                text: "Ctrl+K"
-                color: searchPillArea.containsMouse ? Theme.muted : Theme.subtle
-                font.family: Theme.fontMono
-                font.pixelSize: 10
-                opacity: searchPillArea.containsMouse ? 0.95 : 0.65
+                Layout.preferredWidth: kbdHint.implicitWidth + 10
+                Layout.preferredHeight: 18
+                radius: 9
+                color: Theme.isDark ? "#12FFFFFF" : "#0B000000"
+                opacity: searchPillArea.containsMouse ? 1.0 : 0.70
                 Behavior on opacity { NumberAnimation { duration: 110 } }
+
+                Text {
+                    id: kbdHint
+                    anchors.centerIn: parent
+                    text: "Ctrl K"
+                    color: searchPillArea.containsMouse ? Theme.inkSoft : Theme.muted
+                    font.family: Theme.fontMono
+                    font.pixelSize: 10
+                    font.weight: Font.Medium
+                }
             }
         }
 
@@ -126,7 +147,7 @@ Rectangle {
         }
     }
 
-    // Fallback plain centered title if search bar is hidden
+    // Fallback plain centered title if search bar is hidden (e.g., Theater HUD)
     Text {
         visible: !root.showSearchBar || root.transparentMode
         anchors.centerIn: parent
@@ -142,18 +163,22 @@ Rectangle {
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 16
-        anchors.rightMargin: 8
+        anchors.leftMargin: 18
+        anchors.rightMargin: 10
         spacing: 8
 
-        // ChatGPT-style sidebar toggle button (aligned dead-center above Sidebar icon column)
+        // Sidebar toggle button aligned dead-center (x=34px) above Sidebar duotone icon column
         Rectangle {
             visible: root.showSidebarToggle
             Layout.alignment: Qt.AlignVCenter
             Layout.preferredWidth: 32
             Layout.preferredHeight: 32
             radius: 16
-            color: sbToggleArea.pressed ? Theme.chromeBtnPressed : (sbToggleArea.containsMouse ? Theme.chromeBtnHover : "transparent")
+            color: sbToggleArea.pressed
+                ? Theme.chromeBtnPressed
+                : (sbToggleArea.containsMouse ? Theme.chromeBtnHover : "transparent")
+            border.width: sbToggleArea.containsMouse ? 1 : 0
+            border.color: Theme.capsuleBorder
             scale: sbToggleArea.pressed ? 0.90 : 1.0
             Behavior on color { ColorAnimation { duration: 120 } }
             Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
@@ -161,9 +186,9 @@ Rectangle {
             IconGlyph {
                 anchors.centerIn: parent
                 name: root.sidebarCollapsed ? "sidebar-closed" : "sidebar-open"
+                duotone: true
                 width: 18
                 height: 18
-                strokeWidth: 1.75
                 color: sbToggleArea.containsMouse ? Theme.ink : Theme.inkSoft
                 Behavior on color { ColorAnimation { duration: 120 } }
             }
@@ -205,7 +230,7 @@ Rectangle {
 
         Item { Layout.fillWidth: true }
 
-        // Window control buttons (crisp geometry + circular rounded hover)
+        // Window control buttons (preserved layout placement + crisp rounded macOS glass hover)
         Row {
             spacing: 4
             Layout.alignment: Qt.AlignVCenter

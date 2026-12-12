@@ -2,47 +2,96 @@ pragma Singleton
 import QtQuick
 
 QtObject {
-    // Driven reactively from Main.qml via appSettings.darkTheme & appSettings.accentColor
+    // Driven reactively from Main.qml via appSettings & windowHelper
     property bool isDark: true
     property string customAccent: ""
+    property bool nativeBlur: true
 
-    // Core Adaptive Surface Palette (Dark: Obsidian Cinema; Light: Alabaster Studio)
-    readonly property color canvas: isDark ? "#101114" : "#F7F8FA"
-    readonly property color chrome: isDark ? "#16171B" : "#ECEEF2"
-    readonly property color chromeInactive: isDark ? "#121316" : "#E4E7EC"
-    readonly property color panel: isDark ? "#1D1F25" : "#FFFFFF"
-    readonly property color panelHover: isDark ? "#252831" : "#EEF0F5"
-    readonly property color panelActive: isDark ? "#2B2F3A" : "#E2E6EF"
-    readonly property color rowAlt: isDark ? "#15171C" : "#F0F2F6"
-    readonly property color hairline: isDark ? "#282B33" : "#DDE1EA"
-    readonly property color hairlineStrong: isDark ? "#353945" : "#C5CCD8"
+    // =========================================================================
+    // GLASSMORPHIC WINDOW SURFACES (Matched to Smoked Obsidian & Milky Frost)
+    // =========================================================================
+    // Left frosted sidebar column (deeper translucency so blurred wallpaper breathes through)
+    readonly property color sidebarGlass: isDark
+        ? (nativeBlur ? "#A6131315" : "#F2151517")
+        : (nativeBlur ? "#A6EDF1F5" : "#F2EAEFF4")
+    readonly property color sidebarGlassTop: isDark
+        ? (nativeBlur ? "#B218181B" : "#F51A1A1D")
+        : (nativeBlur ? "#B6F4F7FA" : "#F5F0F4F8")
+    readonly property color sidebarGlassBottom: isDark
+        ? (nativeBlur ? "#9E101012" : "#F0121214")
+        : (nativeBlur ? "#9CE4EAEF" : "#EEE3E9F0")
 
-    // Typography Ink
-    readonly property color ink: isDark ? "#F2F4F8" : "#14171F"
-    readonly property color inkSoft: isDark ? "#C8CDD6" : "#3D4454"
-    readonly property color muted: isDark ? "#8E94A0" : "#646D80"
-    readonly property color subtle: isDark ? "#5F6572" : "#8D96A8"
+    // Right main content glass pane (warmer neutral smoked charcoal dark / airy silver frost light)
+    readonly property color contentGlass: isDark
+        ? (nativeBlur ? "#D2232325" : "#FA232325")
+        : (nativeBlur ? "#C8E6EBF1" : "#F8E8ECF2")
+    readonly property color contentGlassTop: isDark
+        ? (nativeBlur ? "#D8272729" : "#FA272729")
+        : (nativeBlur ? "#D4EEF2F7" : "#FAEEF2F7")
+    readonly property color contentGlassBottom: isDark
+        ? (nativeBlur ? "#CC1F1F21" : "#F81F1F21")
+        : (nativeBlur ? "#C2DFE5EC" : "#F5E1E7EE")
 
-    // Playback & Primary CTA Accent (user-customizable; defaults to Theater Vermilion)
+    // Vertical split hairline between sidebar glass & content glass
+    readonly property color splitDivider: isDark ? "#20FFFFFF" : "#80FFFFFF"
+    readonly property color splitDividerShadow: isDark ? "#40000000" : "#12000000"
+    readonly property color windowRim: isDark ? "#2BFFFFFF" : "#C8FFFFFF"
+
+    // Sidebar frosted pill selection (outline glass pill matching Finder glassmorphism)
+    readonly property color sidebarActiveFill: isDark ? "#15FFFFFF" : "#A6FFFFFF"
+    readonly property color sidebarActiveRim: isDark ? "#3CFFFFFF" : "#EEFFFFFF"
+    readonly property color sidebarHoverFill: isDark ? "#0CFFFFFF" : "#52FFFFFF"
+    readonly property color sidebarHoverRim: isDark ? "#1AFFFFFF" : "#78FFFFFF"
+
+    // Core Adaptive Surface Palette (for inner grouped cards, rows & fallback surfaces)
+    readonly property color canvas: isDark ? "#232325" : "#E8ECF2"
+    readonly property color chrome: "transparent"
+    readonly property color chromeInactive: "transparent"
+    readonly property color panel: isDark ? "#12FFFFFF" : "#7CFFFFFF"
+    readonly property color panelSolid: isDark ? "#2A2A2D" : "#F1F4F8"
+    readonly property color panelHover: isDark ? "#1BFFFFFF" : "#A2FFFFFF"
+    readonly property color panelActive: isDark ? "#24FFFFFF" : "#C6FFFFFF"
+    readonly property color rowAlt: isDark ? "#09FFFFFF" : "#3EFFFFFF"
+    readonly property color hairline: isDark ? "#1AFFFFFF" : "#70FFFFFF"
+    readonly property color hairlineSubtle: isDark ? "#12FFFFFF" : "#14000000"
+    readonly property color hairlineStrong: isDark ? "#2EFFFFFF" : "#B4FFFFFF"
+
+    // Liquid Glass Capsule & Floating Overlay Materials
+    readonly property color capsuleBg: isDark ? "#0FFFFFFF" : "#68FFFFFF"
+    readonly property color capsuleHover: isDark ? "#1BFFFFFF" : "#96FFFFFF"
+    readonly property color capsulePressed: isDark ? "#26FFFFFF" : "#BCFFFFFF"
+    readonly property color capsuleBorder: isDark ? "#26FFFFFF" : "#B8FFFFFF"
+    readonly property color capsuleSheen: isDark ? "#18FFFFFF" : "#DDFFFFFF"
+    readonly property color glassFill: isDark ? "#DA19191B" : "#E0F2F5F9"
+    readonly property color glassFillStrong: isDark ? "#EB1C1C1E" : "#EEF5F7FA"
+    readonly property color glassRim: isDark ? "#32FFFFFF" : "#DCFFFFFF"
+
+    // Typography Ink (crisp contrast over smoked dark & frosted silver light glass)
+    readonly property color ink: isDark ? "#F5F5F7" : "#141518"
+    readonly property color inkSoft: isDark ? "#D0D0D4" : "#34363D"
+    readonly property color muted: isDark ? "#8E8E93" : "#606470"
+    readonly property color subtle: isDark ? "#66666C" : "#7E8390"
+
+    // Playback & Primary CTA Accent (user-customizable; defaults to luminous Glass Blue)
     readonly property bool hasCustomAccent: customAccent.length > 0
-    readonly property color accent: hasCustomAccent ? Qt.color(customAccent) : (isDark ? "#E5383B" : "#DC2626")
+    readonly property color accent: hasCustomAccent ? Qt.color(customAccent) : (isDark ? "#4C8BFF" : "#2E73FF")
     readonly property color accentHover: hasCustomAccent
-        ? (isDark ? Qt.lighter(accent, 1.14) : Qt.darker(accent, 1.14))
-        : (isDark ? "#F2494C" : "#B91C1C")
-    readonly property color accentMuted: Qt.rgba(accent.r, accent.g, accent.b, isDark ? 0.22 : 0.13)
-    readonly property color onAccent: (0.299 * accent.r + 0.587 * accent.g + 0.114 * accent.b) > 0.64 ? "#111318" : "#FFFFFF"
-    readonly property color closeHover: "#E81123"
-    readonly property color closePressed: "#B91120"
+        ? (isDark ? Qt.lighter(accent, 1.12) : Qt.darker(accent, 1.12))
+        : (isDark ? "#669DFF" : "#1E60E8")
+    readonly property color accentMuted: Qt.rgba(accent.r, accent.g, accent.b, isDark ? 0.22 : 0.14)
+    readonly property color onAccent: (0.299 * accent.r + 0.587 * accent.g + 0.114 * accent.b) > 0.68 ? "#111318" : "#FFFFFF"
+    readonly property color closeHover: "#FF3B30"
+    readonly property color closePressed: "#D72D23"
 
     // Title-bar & overlay button surfaces adapted to chrome luminance
-    readonly property color chromeBtnHover: isDark ? "#1EFFFFFF" : "#14000000"
-    readonly property color chromeBtnPressed: isDark ? "#2EFFFFFF" : "#22000000"
-    readonly property color dialogBackdrop: isDark ? "#AA08090C" : "#5510141C"
+    readonly property color chromeBtnHover: isDark ? "#1BFFFFFF" : "#70FFFFFF"
+    readonly property color chromeBtnPressed: isDark ? "#28FFFFFF" : "#A2FFFFFF"
+    readonly property color dialogBackdrop: isDark ? "#8808080A" : "#3810141C"
 
     // Scrollbar thumb colors
-    readonly property color scrollThumb: isDark ? "#66C8CDD6" : "#40181C26"
-    readonly property color scrollThumbHover: isDark ? "#99F2F4F8" : "#68181C26"
-    readonly property color scrollThumbPressed: isDark ? "#CCF2F4F8" : "#96181C26"
+    readonly property color scrollThumb: isDark ? "#52D4D4D8" : "#34141518"
+    readonly property color scrollThumbHover: isDark ? "#86F5F5F7" : "#56141518"
+    readonly property color scrollThumbPressed: isDark ? "#B8F5F5F7" : "#7A141518"
 
     // Scrims for Theater Overlay (always dark cinema scrims over video/album art)
     readonly property color scrimDark: "#E6090A0D"
@@ -54,18 +103,20 @@ QtObject {
     readonly property string fontBody: "Inter"
     readonly property string fontMono: "Fira Code"
 
-    // Radii Hierarchy
-    readonly property int radiusHero: 12
-    readonly property int radiusCard: 8
-    readonly property int radiusControl: 6
-    readonly property int radiusTrack: 3
+    // Radii Hierarchy (macOS concentric geometry)
+    readonly property int radiusWindow: 16
+    readonly property int radiusSidebar: 16
+    readonly property int radiusHero: 16
+    readonly property int radiusCard: 12
+    readonly property int radiusControl: 10
+    readonly property int radiusTrack: 4
 
     // Layout Metrics
-    readonly property int titleBarHeight: 40
-    readonly property int sidebarWidth: 232
-    readonly property int sidebarCollapsedWidth: 64
+    readonly property int titleBarHeight: 44
+    readonly property int sidebarWidth: 236
+    readonly property int sidebarCollapsedWidth: 68
     readonly property int miniPlayerHeight: 78
-    readonly property int pagePadding: 28
+    readonly property int pagePadding: 26
     readonly property int resizeMargin: 5
 
     // Motion

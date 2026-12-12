@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Layouts
 import QtQuick.Shapes
 import QtQuick.Window
@@ -245,8 +246,8 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.leftMargin: 10
-            anchors.rightMargin: targetWindow && targetWindow.visibility === Window.FullScreen ? 14 : 8
+            anchors.leftMargin: 18
+            anchors.rightMargin: targetWindow && targetWindow.visibility === Window.FullScreen ? 14 : 10
             height: Theme.titleBarHeight
             spacing: 8
 
@@ -255,7 +256,7 @@ Item {
                 Layout.alignment: Qt.AlignVCenter
                 Layout.preferredWidth: 32
                 Layout.preferredHeight: 32
-                radius: Theme.radiusControl
+                radius: 16
                 color: libBackArea.containsMouse ? "#26FFFFFF" : "transparent"
                 scale: libBackArea.pressed ? 0.90 : (libBackArea.containsMouse ? 1.06 : 1.0)
                 Behavior on color { ColorAnimation { duration: 110 } }
@@ -428,22 +429,49 @@ Item {
                         anchors.margins: 6
                         spacing: 4
 
-                        Rectangle {
+                        Item {
                             visible: mpv.hasVideo
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            radius: Theme.radiusTrack
-                            color: "#090A0D"
-                            clip: true
 
-                            Image {
+                            Rectangle {
+                                id: prevThumbMask
                                 anchors.fill: parent
-                                source: scrubberContainer.previewSec >= 0
-                                    ? mediaLib.previewUrl(mpv.currentPath, scrubberContainer.previewSec)
-                                    : ""
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
-                                cache: true
+                                radius: 6
+                                color: "#FFFFFF"
+                                antialiasing: true
+                                visible: false
+                                layer.enabled: true
+                                layer.smooth: true
+                            }
+
+                            Item {
+                                anchors.fill: parent
+                                layer.enabled: true
+                                layer.smooth: true
+                                layer.effect: MultiEffect {
+                                    maskEnabled: true
+                                    maskSource: prevThumbMask
+                                    maskThresholdMin: 0.5
+                                    maskSpreadAtMin: 1.0
+                                }
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    color: "#090A0D"
+                                }
+
+                                Image {
+                                    anchors.fill: parent
+                                    source: scrubberContainer.previewSec >= 0
+                                        ? mediaLib.previewUrl(mpv.currentPath, scrubberContainer.previewSec)
+                                        : ""
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    cache: true
+                                    smooth: true
+                                    mipmap: true
+                                }
                             }
                         }
 

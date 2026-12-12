@@ -97,24 +97,28 @@ SmoothScrollView {
                 font.family: Theme.fontDisplay
                 font.pixelSize: 28
                 font.weight: Font.Bold
+                font.letterSpacing: -0.4
             }
 
             Item { Layout.fillWidth: true }
 
-            // Add folder button
+            // macOS Liquid Glass capsule Add folder button
             Rectangle {
-                Layout.preferredWidth: afRow.implicitWidth + 24
-                Layout.preferredHeight: 36
-                radius: Theme.radiusControl
-                color: afArea.containsMouse ? Theme.panelHover : Theme.panel
+                Layout.preferredWidth: afRow.implicitWidth + 28
+                Layout.preferredHeight: 34
+                radius: 17
+                color: afArea.pressed ? Theme.capsulePressed : (afArea.containsMouse ? Theme.capsuleHover : Theme.capsuleBg)
                 border.width: 1
-                border.color: Theme.hairline
+                border.color: Theme.capsuleBorder
+                scale: afArea.pressed ? 0.96 : 1.0
+                Behavior on color { ColorAnimation { duration: 110 } }
+                Behavior on scale { NumberAnimation { duration: 90 } }
 
                 RowLayout {
                     id: afRow
                     anchors.centerIn: parent
                     spacing: 8
-                    IconGlyph { name: "folder-plus"; width: 15; height: 15; color: Theme.inkSoft }
+                    IconGlyph { name: "folder-plus"; duotone: true; width: 16; height: 16; color: Theme.inkSoft }
                     Text {
                         text: "Add folder"
                         color: Theme.ink
@@ -162,10 +166,13 @@ SmoothScrollView {
                         { id: "duration", label: "Duration" }
                     ]
                     delegate: Rectangle {
-                        width: sortLbl.implicitWidth + 16
+                        width: sortLbl.implicitWidth + 20
                         height: 30
-                        radius: Theme.radiusControl
-                        color: mediaLib.videoSort === modelData.id ? Theme.panelActive : (sArea.containsMouse ? Theme.panelHover : "transparent")
+                        radius: 15
+                        color: mediaLib.videoSort === modelData.id ? Theme.capsuleHover : (sArea.containsMouse ? Theme.capsuleBg : "transparent")
+                        border.width: mediaLib.videoSort === modelData.id ? 1 : 0
+                        border.color: Theme.capsuleBorder
+                        Behavior on color { ColorAnimation { duration: 110 } }
                         Text {
                             id: sortLbl
                             anchors.centerIn: parent
@@ -173,6 +180,7 @@ SmoothScrollView {
                             color: mediaLib.videoSort === modelData.id ? Theme.ink : Theme.muted
                             font.family: Theme.fontBody
                             font.pixelSize: 13
+                            font.weight: mediaLib.videoSort === modelData.id ? Font.Medium : Font.Normal
                         }
                         MouseArea {
                             id: sArea
@@ -199,9 +207,9 @@ SmoothScrollView {
             spacing: 8
 
             Rectangle {
-                Layout.preferredWidth: 30; Layout.preferredHeight: 30; radius: Theme.radiusControl
-                color: fbArea.containsMouse ? Theme.panelHover : Theme.panel
-                border.width: 1; border.color: Theme.hairline
+                Layout.preferredWidth: 32; Layout.preferredHeight: 32; radius: 16
+                color: fbArea.containsMouse ? Theme.capsuleHover : Theme.capsuleBg
+                border.width: 1; border.color: Theme.capsuleBorder
                 IconGlyph { anchors.centerIn: parent; name: "back"; width: 14; height: 14; color: Theme.ink }
                 MouseArea {
                     id: fbArea
@@ -241,7 +249,7 @@ SmoothScrollView {
             ColumnLayout {
                 anchors.centerIn: parent
                 spacing: 12
-                IconGlyph { Layout.alignment: Qt.AlignHCenter; name: "videos"; width: 32; height: 32; color: Theme.subtle }
+                IconGlyph { Layout.alignment: Qt.AlignHCenter; name: "videos"; duotone: true; width: 34; height: 34; color: Theme.muted }
                 Text {
                     Layout.alignment: Qt.AlignHCenter
                     text: "No videos indexed yet"

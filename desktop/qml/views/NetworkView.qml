@@ -23,6 +23,7 @@ SmoothScrollView {
             font.family: Theme.fontDisplay
             font.pixelSize: 28
             font.weight: Font.Bold
+            font.letterSpacing: -0.4
         }
 
         // Direct URL / yt-dlp Stream Bar
@@ -62,11 +63,11 @@ SmoothScrollView {
 
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 40
-                        radius: Theme.radiusControl
-                        color: Theme.canvas
-                        border.width: 1
-                        border.color: netInput.activeFocus ? Theme.accent : Theme.hairlineStrong
+                        Layout.preferredHeight: 38
+                        radius: 11
+                        color: Theme.isDark ? "#12FFFFFF" : "#A8FFFFFF"
+                        border.width: 1.5
+                        border.color: netInput.activeFocus ? Theme.accent : Theme.capsuleBorder
 
                         HoverHandler { cursorShape: Qt.IBeamCursor }
 
@@ -111,12 +112,17 @@ SmoothScrollView {
                     }
 
                     Rectangle {
-                        Layout.preferredWidth: 120
-                        Layout.preferredHeight: 40
-                        radius: Theme.radiusControl
+                        Layout.preferredWidth: 124
+                        Layout.preferredHeight: 38
+                        radius: 19
                         color: netInput.text.trim().length > 0
                             ? (netBtnArea.containsMouse ? Theme.accentHover : Theme.accent)
                             : Theme.panelActive
+                        border.width: netInput.text.trim().length > 0 ? 1 : 0
+                        border.color: "#2EFFFFFF"
+                        scale: netBtnArea.pressed ? 0.96 : 1.0
+                        Behavior on color { ColorAnimation { duration: 110 } }
+                        Behavior on scale { NumberAnimation { duration: 90 } }
 
                         Text {
                             anchors.centerIn: parent
@@ -164,10 +170,11 @@ SmoothScrollView {
                 delegate: Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 54
-                    radius: Theme.radiusControl
+                    radius: Theme.radiusCard
                     color: histArea.containsMouse ? Theme.panelHover : Theme.panel
                     border.width: 1
                     border.color: Theme.hairline
+                    Behavior on color { ColorAnimation { duration: 110 } }
 
                     RowLayout {
                         anchors.fill: parent
@@ -175,7 +182,7 @@ SmoothScrollView {
                         anchors.rightMargin: 12
                         spacing: 12
 
-                        IconGlyph { name: "network"; width: 17; height: 17; color: Theme.muted }
+                        IconGlyph { name: "network"; duotone: true; width: 18; height: 18; color: Theme.inkSoft }
 
                         Column {
                             Layout.fillWidth: true
@@ -200,8 +207,8 @@ SmoothScrollView {
                         }
 
                         Rectangle {
-                            Layout.preferredWidth: 30; Layout.preferredHeight: 30; radius: Theme.radiusControl
-                            color: delArea.containsMouse ? Theme.panelActive : "transparent"
+                            Layout.preferredWidth: 30; Layout.preferredHeight: 30; radius: 15
+                            color: delArea.containsMouse ? Theme.capsuleHover : "transparent"
                             IconGlyph { anchors.centerIn: parent; name: "trash"; width: 14; height: 14; color: Theme.muted }
                             MouseArea {
                                 id: delArea

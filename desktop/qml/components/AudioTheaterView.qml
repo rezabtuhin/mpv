@@ -549,62 +549,89 @@ Item {
                                 anchors.rightMargin: 12
                                 spacing: 12
 
-                                // 42x42 Album Art Thumbnail + live equalizer on active track
-                                Rectangle {
+                                // 42x42 Album Art Thumbnail + live equalizer on active track (true rounded mask)
+                                Item {
                                     Layout.preferredWidth: 42
                                     Layout.preferredHeight: 42
-                                    radius: 6
-                                    color: "#22FFFFFF"
-                                    clip: true
 
-                                    Image {
-                                        id: rowThumb
-                                        anchors.fill: parent
-                                        source: mediaLib.thumbUrl(modelData.path)
-                                        fillMode: Image.PreserveAspectCrop
-                                        asynchronous: true
-                                        cache: true
-                                    }
-
-                                    IconGlyph {
-                                        anchors.centerIn: parent
-                                        visible: rowThumb.status !== Image.Ready && !modelData.current
-                                        name: "music"
-                                        width: 18
-                                        height: 18
-                                        color: "#88FFFFFF"
-                                    }
-
-                                    // Active playing equalizer bars overlay (like Screenshot 3)
                                     Rectangle {
+                                        id: qThumbMask
                                         anchors.fill: parent
-                                        visible: modelData.current
-                                        color: "#75000000"
+                                        radius: 7
+                                        color: "#FFFFFF"
+                                        antialiasing: true
+                                        visible: false
+                                        layer.enabled: true
+                                        layer.smooth: true
+                                    }
 
-                                        Row {
+                                    Item {
+                                        anchors.fill: parent
+                                        layer.enabled: true
+                                        layer.smooth: true
+                                        layer.effect: MultiEffect {
+                                            maskEnabled: true
+                                            maskSource: qThumbMask
+                                            maskThresholdMin: 0.5
+                                            maskSpreadAtMin: 1.0
+                                        }
+
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            color: "#22FFFFFF"
+                                        }
+
+                                        Image {
+                                            id: rowThumb
+                                            anchors.fill: parent
+                                            source: mediaLib.thumbUrl(modelData.path)
+                                            fillMode: Image.PreserveAspectCrop
+                                            asynchronous: true
+                                            cache: true
+                                            smooth: true
+                                            mipmap: true
+                                        }
+
+                                        IconGlyph {
                                             anchors.centerIn: parent
-                                            spacing: 3
-                                            height: 16
+                                            visible: rowThumb.status !== Image.Ready && !modelData.current
+                                            name: "music"
+                                            width: 18
+                                            height: 18
+                                            color: "#88FFFFFF"
+                                        }
 
-                                            Repeater {
-                                                model: [
-                                                    { lo: 5, hi: 15, dur: 420 },
-                                                    { lo: 7, hi: 16, dur: 310 },
-                                                    { lo: 4, hi: 13, dur: 490 }
-                                                ]
-                                                delegate: Rectangle {
-                                                    id: eqBar
-                                                    width: 3
-                                                    radius: 1.5
-                                                    color: "#FFFFFF"
-                                                    anchors.bottom: parent.bottom
-                                                    height: mpv.paused ? 6 : modelData.lo
+                                        // Active playing equalizer bars overlay (like Screenshot 3)
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            visible: modelData.current
+                                            color: "#75000000"
 
-                                                    SequentialAnimation on height {
-                                                        loops: Animation.Infinite
-                                                        running: trackRow.isCurrent && root.visible && !mpv.paused
-                                                        NumberAnimation { to: modelData.hi; duration: modelData.dur; easing.type: Easing.InOutSine }
-                                                        NumberAnimation { to: modelData.lo; duration: modelData.dur; easing.type: Easing.InOutSine }
+                                            Row {
+                                                anchors.centerIn: parent
+                                                spacing: 3
+                                                height: 16
+
+                                                Repeater {
+                                                    model: [
+                                                        { lo: 5, hi: 15, dur: 420 },
+                                                        { lo: 7, hi: 16, dur: 310 },
+                                                        { lo: 4, hi: 13, dur: 490 }
+                                                    ]
+                                                    delegate: Rectangle {
+                                                        id: eqBar
+                                                        width: 3
+                                                        radius: 1.5
+                                                        color: "#FFFFFF"
+                                                        anchors.bottom: parent.bottom
+                                                        height: mpv.paused ? 6 : modelData.lo
+
+                                                        SequentialAnimation on height {
+                                                            loops: Animation.Infinite
+                                                            running: trackRow.isCurrent && root.visible && !mpv.paused
+                                                            NumberAnimation { to: modelData.hi; duration: modelData.dur; easing.type: Easing.InOutSine }
+                                                            NumberAnimation { to: modelData.lo; duration: modelData.dur; easing.type: Easing.InOutSine }
+                                                        }
                                                     }
                                                 }
                                             }

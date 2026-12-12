@@ -23,7 +23,9 @@
 int main(int argc, char *argv[])
 {
     // libmpv Render API integrates cleanly with Qt Quick via the OpenGL scene graph backend.
+    // Enable an 8-bit alpha buffer so the frameless window supports genuine glassmorphic translucency & KWin blur.
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+    QQuickWindow::setDefaultAlphaBuffer(true);
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
     QGuiApplication app(argc, argv);

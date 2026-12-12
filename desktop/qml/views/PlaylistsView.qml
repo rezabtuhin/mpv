@@ -50,18 +50,22 @@ SmoothScrollView {
                 font.family: Theme.fontDisplay
                 font.pixelSize: 28
                 font.weight: Font.Bold
+                font.letterSpacing: -0.4
                 Layout.fillWidth: true
             }
 
             Rectangle {
-                Layout.preferredWidth: impRow.implicitWidth + 22
-                Layout.preferredHeight: 36
-                radius: Theme.radiusControl
-                color: impArea.containsMouse ? Theme.panelHover : Theme.panel
-                border.width: 1; border.color: Theme.hairline
+                Layout.preferredWidth: impRow.implicitWidth + 26
+                Layout.preferredHeight: 34
+                radius: 17
+                color: impArea.pressed ? Theme.capsulePressed : (impArea.containsMouse ? Theme.capsuleHover : Theme.capsuleBg)
+                border.width: 1; border.color: Theme.capsuleBorder
+                scale: impArea.pressed ? 0.96 : 1.0
+                Behavior on color { ColorAnimation { duration: 110 } }
+                Behavior on scale { NumberAnimation { duration: 90 } }
                 RowLayout {
                     id: impRow; anchors.centerIn: parent; spacing: 8
-                    IconGlyph { name: "folder"; width: 14; height: 14; color: Theme.inkSoft }
+                    IconGlyph { name: "folder"; duotone: true; width: 15; height: 15; color: Theme.inkSoft }
                     Text { text: "Import M3U"; color: Theme.ink; font.family: Theme.fontBody; font.pixelSize: 13; font.weight: Font.Medium }
                 }
                 MouseArea { id: impArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.importPlaylistRequested() }
@@ -77,11 +81,11 @@ SmoothScrollView {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.maximumWidth: 360
-                Layout.preferredHeight: 38
-                radius: Theme.radiusControl
-                color: Theme.panel
-                border.width: 1
-                border.color: newPlInput.activeFocus ? Theme.accent : Theme.hairline
+                Layout.preferredHeight: 36
+                radius: 11
+                color: Theme.isDark ? "#12FFFFFF" : "#98FFFFFF"
+                border.width: 1.5
+                border.color: newPlInput.activeFocus ? Theme.accent : Theme.capsuleBorder
 
                 HoverHandler { cursorShape: Qt.IBeamCursor }
 
@@ -124,12 +128,17 @@ SmoothScrollView {
             }
 
             Rectangle {
-                Layout.preferredWidth: 124
-                Layout.preferredHeight: 38
-                radius: Theme.radiusControl
+                Layout.preferredWidth: 128
+                Layout.preferredHeight: 36
+                radius: 18
                 color: newPlInput.text.trim().length > 0
                     ? (crArea.containsMouse ? Theme.accentHover : Theme.accent)
                     : Theme.panelActive
+                border.width: newPlInput.text.trim().length > 0 ? 1 : 0
+                border.color: "#2EFFFFFF"
+                scale: crArea.pressed ? 0.96 : 1.0
+                Behavior on color { ColorAnimation { duration: 110 } }
+                Behavior on scale { NumberAnimation { duration: 90 } }
                 Text {
                     anchors.centerIn: parent
                     text: "Create playlist"
@@ -152,9 +161,9 @@ SmoothScrollView {
                 Layout.fillWidth: true
                 spacing: 10
                 Rectangle {
-                    Layout.preferredWidth: 32; Layout.preferredHeight: 32; radius: Theme.radiusControl
-                    color: pbArea.containsMouse ? Theme.panelHover : Theme.panel
-                    border.width: 1; border.color: Theme.hairline
+                    Layout.preferredWidth: 32; Layout.preferredHeight: 32; radius: 16
+                    color: pbArea.containsMouse ? Theme.capsuleHover : Theme.capsuleBg
+                    border.width: 1; border.color: Theme.capsuleBorder
                     IconGlyph { anchors.centerIn: parent; name: "back"; width: 14; height: 14; color: Theme.ink }
                     MouseArea { id: pbArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.selectedPlaylistId = -1 }
                 }
@@ -168,8 +177,9 @@ SmoothScrollView {
                 }
                 Rectangle {
                     visible: root.entries.length > 0
-                    Layout.preferredWidth: 96; Layout.preferredHeight: 34; radius: Theme.radiusControl
+                    Layout.preferredWidth: 98; Layout.preferredHeight: 34; radius: 17
                     color: paArea.containsMouse ? Theme.accentHover : Theme.accent
+                    border.width: 1; border.color: "#2EFFFFFF"
                     RowLayout {
                         anchors.centerIn: parent; spacing: 6
                         IconGlyph { name: "play"; width: 13; height: 13; color: Theme.onAccent }
@@ -185,16 +195,16 @@ SmoothScrollView {
                     }
                 }
                 Rectangle {
-                    Layout.preferredWidth: 104; Layout.preferredHeight: 34; radius: Theme.radiusControl
-                    color: afpArea.containsMouse ? Theme.panelHover : Theme.panel
-                    border.width: 1; border.color: Theme.hairline
-                    Text { anchors.centerIn: parent; text: "Add files"; color: Theme.ink; font.family: Theme.fontBody; font.pixelSize: 13 }
+                    Layout.preferredWidth: 104; Layout.preferredHeight: 34; radius: 17
+                    color: afpArea.containsMouse ? Theme.capsuleHover : Theme.capsuleBg
+                    border.width: 1; border.color: Theme.capsuleBorder
+                    Text { anchors.centerIn: parent; text: "Add files"; color: Theme.ink; font.family: Theme.fontBody; font.pixelSize: 13; font.weight: Font.Medium }
                     MouseArea { id: afpArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.addFilesToPlaylistRequested(root.selectedPlaylistId) }
                 }
                 Rectangle {
-                    Layout.preferredWidth: 34; Layout.preferredHeight: 34; radius: Theme.radiusControl
-                    color: dpArea.containsMouse ? Theme.closeHover : Theme.panel
-                    border.width: 1; border.color: Theme.hairline
+                    Layout.preferredWidth: 34; Layout.preferredHeight: 34; radius: 17
+                    color: dpArea.containsMouse ? Theme.closeHover : Theme.capsuleBg
+                    border.width: 1; border.color: dpArea.containsMouse ? Theme.closeHover : Theme.capsuleBorder
                     IconGlyph { anchors.centerIn: parent; name: "trash"; width: 14; height: 14; color: dpArea.containsMouse ? "#FFFFFF" : Theme.muted }
                     MouseArea {
                         id: dpArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -279,7 +289,7 @@ SmoothScrollView {
             border.width: 1; border.color: Theme.hairline
             ColumnLayout {
                 anchors.centerIn: parent; spacing: 8
-                IconGlyph { Layout.alignment: Qt.AlignHCenter; name: "playlists"; width: 30; height: 30; color: Theme.subtle }
+                IconGlyph { Layout.alignment: Qt.AlignHCenter; name: "playlists"; duotone: true; width: 32; height: 32; color: Theme.muted }
                 Text { Layout.alignment: Qt.AlignHCenter; text: "Create a playlist or import an M3U file"; color: Theme.muted; font.family: Theme.fontBody; font.pixelSize: 14 }
             }
         }

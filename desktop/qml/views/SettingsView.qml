@@ -51,13 +51,25 @@ SmoothScrollView {
                 font.family: Theme.fontDisplay
                 font.pixelSize: 28
                 font.weight: Font.Bold
+                font.letterSpacing: -0.4
                 Layout.fillWidth: true
             }
-            Text {
-                text: mpv.mpvVersion
-                color: Theme.muted
-                font.family: Theme.fontBody
-                font.pixelSize: 13
+            Rectangle {
+                Layout.preferredWidth: verLbl.implicitWidth + 18
+                Layout.preferredHeight: 26
+                radius: 13
+                color: Theme.capsuleBg
+                border.width: 1
+                border.color: Theme.capsuleBorder
+                Text {
+                    id: verLbl
+                    anchors.centerIn: parent
+                    text: mpv.mpvVersion
+                    color: Theme.muted
+                    font.family: Theme.fontMono
+                    font.pixelSize: 11
+                    font.weight: Font.Medium
+                }
             }
         }
 
@@ -111,8 +123,8 @@ SmoothScrollView {
                     Repeater {
                         model: [
                             { value: "system", label: "Device", icon: "monitor", subtitle: "" },
-                            { value: "dark",   label: "Dark",   icon: "moon",    subtitle: "Obsidian cinema" },
-                            { value: "light",  label: "Light",  icon: "sun",     subtitle: "Clean studio" }
+                            { value: "dark",   label: "Dark",   icon: "moon",    subtitle: "Smoked glass" },
+                            { value: "light",  label: "Light",  icon: "sun",     subtitle: "Milky frost" }
                         ]
 
                         delegate: Rectangle {
@@ -120,11 +132,11 @@ SmoothScrollView {
                             readonly property bool isSel: appSettings.themeMode === modelData.value
                             Layout.fillWidth: true
                             Layout.preferredHeight: 92
-                            radius: Theme.radiusCard
-                            color: isSel ? Theme.accentMuted : (tcArea.containsMouse ? Theme.panelHover : Theme.canvas)
+                            radius: 13
+                            color: isSel ? Theme.accentMuted : (tcArea.containsMouse ? Theme.panelHover : (Theme.isDark ? "#0DFFFFFF" : "#80FFFFFF"))
                             border.width: isSel ? 2 : 1
                             border.color: isSel ? Theme.accent : (tcArea.containsMouse ? Theme.hairlineStrong : Theme.hairline)
-                            scale: tcArea.pressed ? 0.98 : 1.0
+                            scale: tcArea.pressed ? 0.97 : 1.0
                             Behavior on color { ColorAnimation { duration: 130 } }
                             Behavior on border.color { ColorAnimation { duration: 130 } }
                             Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
@@ -134,19 +146,19 @@ SmoothScrollView {
                                 anchors.margins: 12
                                 spacing: 8
 
-                                // Mini window preview swatch
+                                // Mini glassmorphic Finder split-window preview swatch
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: 8
 
                                     Rectangle {
-                                        Layout.preferredWidth: 46
-                                        Layout.preferredHeight: 30
-                                        radius: 5
+                                        Layout.preferredWidth: 48
+                                        Layout.preferredHeight: 32
+                                        radius: 7
                                         clip: true
                                         border.width: 1
                                         border.color: Theme.hairlineStrong
-                                        color: modelData.value === "light" ? "#F7F8FA" : "#101114"
+                                        color: modelData.value === "light" ? "#E8ECF2" : "#232325"
 
                                         // Right half light for split Device swatch
                                         Rectangle {
@@ -155,21 +167,43 @@ SmoothScrollView {
                                             anchors.bottom: parent.bottom
                                             anchors.right: parent.right
                                             width: parent.width / 2
-                                            color: "#F7F8FA"
+                                            color: "#E8ECF2"
                                         }
 
-                                        // Mini sidebar accent bar
+                                        // Mini full-height split frosted glass sidebar
                                         Rectangle {
                                             anchors.left: parent.left
                                             anchors.top: parent.top
                                             anchors.bottom: parent.bottom
-                                            width: 11
-                                            color: modelData.value === "light" ? "#E4E7EE" : "#1D1F25"
+                                            width: 15
+                                            color: modelData.value === "light" ? "#F3F6FA" : "#151517"
+
+                                            // Tiny rimmed glass selection pill inside sidebar preview
+                                            Rectangle {
+                                                anchors.left: parent.left
+                                                anchors.right: parent.right
+                                                anchors.top: parent.top
+                                                anchors.margins: 3
+                                                height: 5
+                                                radius: 2.5
+                                                color: modelData.value === "light" ? "#CCFFFFFF" : "#22FFFFFF"
+                                                border.width: 1
+                                                border.color: modelData.value === "light" ? "#FFFFFF" : "#48FFFFFF"
+                                            }
                                         }
 
-                                        // Mini red playback accent dot
+                                        // Vertical split divider inside preview
                                         Rectangle {
-                                            width: 8
+                                            x: 15
+                                            anchors.top: parent.top
+                                            anchors.bottom: parent.bottom
+                                            width: 1
+                                            color: modelData.value === "light" ? "#B8FFFFFF" : "#24FFFFFF"
+                                        }
+
+                                        // Mini accent play pill
+                                        Rectangle {
+                                            width: 10
                                             height: 4
                                             radius: 2
                                             color: Theme.accent
@@ -183,9 +217,10 @@ SmoothScrollView {
 
                                     IconGlyph {
                                         name: modelData.icon
-                                        width: 17
-                                        height: 17
-                                        color: themeCard.isSel ? Theme.accent : Theme.muted
+                                        duotone: true
+                                        width: 18
+                                        height: 18
+                                        color: themeCard.isSel ? Theme.accent : Theme.inkSoft
                                     }
                                 }
 
@@ -304,15 +339,15 @@ SmoothScrollView {
 
                     Repeater {
                         model: [
-                            { hex: "",        swatch: Theme.isDark ? "#E5383B" : "#DC2626", name: "Default" },
-                            { hex: "#F97316", swatch: "#F97316", name: "Orange" },
-                            { hex: "#EAB308", swatch: "#EAB308", name: "Amber" },
-                            { hex: "#10B981", swatch: "#10B981", name: "Emerald" },
-                            { hex: "#06B6D4", swatch: "#06B6D4", name: "Cyan" },
-                            { hex: "#3B82F6", swatch: "#3B82F6", name: "Blue" },
-                            { hex: "#6366F1", swatch: "#6366F1", name: "Indigo" },
-                            { hex: "#A855F7", swatch: "#A855F7", name: "Violet" },
-                            { hex: "#EC4899", swatch: "#EC4899", name: "Pink" }
+                            { hex: "",        swatch: Theme.isDark ? "#4C8BFF" : "#2E73FF", name: "Default" },
+                            { hex: "#FF3B30", swatch: "#FF3B30", name: "Red" },
+                            { hex: "#FF9500", swatch: "#FF9500", name: "Orange" },
+                            { hex: "#FFCC00", swatch: "#FFCC00", name: "Yellow" },
+                            { hex: "#34C759", swatch: "#34C759", name: "Green" },
+                            { hex: "#30B0C7", swatch: "#30B0C7", name: "Teal" },
+                            { hex: "#5856D6", swatch: "#5856D6", name: "Indigo" },
+                            { hex: "#AF52DE", swatch: "#AF52DE", name: "Purple" },
+                            { hex: "#FF2D55", swatch: "#FF2D55", name: "Pink" }
                         ]
 
                         delegate: Item {
@@ -371,13 +406,15 @@ SmoothScrollView {
                     spacing: 10
 
                     Rectangle {
-                        Layout.preferredWidth: customPickRow.implicitWidth + 24
+                        Layout.preferredWidth: customPickRow.implicitWidth + 28
                         Layout.preferredHeight: 34
-                        radius: Theme.radiusControl
-                        color: cpArea.containsMouse ? Theme.panelHover : Theme.canvas
+                        radius: 17
+                        color: cpArea.pressed ? Theme.capsulePressed : (cpArea.containsMouse ? Theme.capsuleHover : Theme.capsuleBg)
                         border.width: 1
-                        border.color: Theme.hairlineStrong
+                        border.color: Theme.capsuleBorder
+                        scale: cpArea.pressed ? 0.96 : 1.0
                         Behavior on color { ColorAnimation { duration: 110 } }
+                        Behavior on scale { NumberAnimation { duration: 90 } }
 
                         RowLayout {
                             id: customPickRow
@@ -418,10 +455,10 @@ SmoothScrollView {
                     Rectangle {
                         Layout.preferredWidth: 124
                         Layout.preferredHeight: 34
-                        radius: Theme.radiusControl
-                        color: Theme.canvas
-                        border.width: 1
-                        border.color: hexInput.activeFocus ? Theme.accent : Theme.hairlineStrong
+                        radius: 17
+                        color: Theme.isDark ? "#0EFFFFFF" : "#90FFFFFF"
+                        border.width: 1.5
+                        border.color: hexInput.activeFocus ? Theme.accent : Theme.capsuleBorder
 
                         HoverHandler { cursorShape: Qt.IBeamCursor }
 
@@ -685,7 +722,7 @@ SmoothScrollView {
                 Layout.fillWidth: true
                 Layout.preferredHeight: activeTrackCol.implicitHeight + 24
                 radius: Theme.radiusCard
-                color: Theme.canvas
+                color: Theme.isDark ? "#0DFFFFFF" : "#88FFFFFF"
                 border.width: 1
                 border.color: Theme.hairline
 
@@ -748,12 +785,12 @@ SmoothScrollView {
                             delegate: Rectangle {
                                 readonly property bool isAct: modelData.active === true
                                 readonly property color badgeCol: root.syncBadgeColor(modelData.syncKind)
-                                width: srcChipRow.implicitWidth + 16
+                                width: srcChipRow.implicitWidth + 18
                                 height: 28
-                                radius: Theme.radiusControl
-                                color: isAct ? Theme.accentMuted : (scChipArea.containsMouse ? Theme.panelHover : Theme.panel)
+                                radius: 14
+                                color: isAct ? Theme.accentMuted : (scChipArea.containsMouse ? Theme.capsuleHover : Theme.capsuleBg)
                                 border.width: 1
-                                border.color: isAct ? Theme.accent : Theme.hairline
+                                border.color: isAct ? Theme.accent : Theme.capsuleBorder
                                 Behavior on color { ColorAnimation { duration: 110 } }
 
                                 Row {
@@ -946,9 +983,9 @@ SmoothScrollView {
                         readonly property bool isOn: modelData.enabled === true
                         readonly property color kindCol: root.syncBadgeColor(modelData.syncKind)
                         width: parent.width
-                        height: 36
-                        radius: Theme.radiusControl
-                        color: provArea.containsMouse ? Theme.panelHover : Theme.canvas
+                        height: 38
+                        radius: 11
+                        color: provArea.containsMouse ? Theme.panelHover : (Theme.isDark ? "#0CFFFFFF" : "#80FFFFFF")
                         border.width: 1
                         border.color: Theme.hairline
                         Behavior on color { ColorAnimation { duration: 100 } }
@@ -1100,8 +1137,8 @@ SmoothScrollView {
                 delegate: Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 42
-                    radius: Theme.radiusControl
-                    color: Theme.canvas
+                    radius: 11
+                    color: Theme.isDark ? "#0CFFFFFF" : "#80FFFFFF"
                     border.width: 1; border.color: Theme.hairline
 
                     RowLayout {
@@ -1111,7 +1148,8 @@ SmoothScrollView {
 
                         IconGlyph {
                             name: modelData.kind === "music" ? "music" : "videos"
-                            width: 15; height: 15; color: Theme.muted
+                            duotone: true
+                            width: 16; height: 16; color: Theme.inkSoft
                         }
                         Text {
                             text: modelData.path
@@ -1128,8 +1166,8 @@ SmoothScrollView {
                             font.pixelSize: 12
                         }
                         Rectangle {
-                            Layout.preferredWidth: 26; Layout.preferredHeight: 26; radius: Theme.radiusControl
-                            color: rfArea.containsMouse ? Theme.panelActive : "transparent"
+                            Layout.preferredWidth: 26; Layout.preferredHeight: 26; radius: 13
+                            color: rfArea.containsMouse ? Theme.capsuleHover : "transparent"
                             IconGlyph { anchors.centerIn: parent; name: "close"; width: 11; height: 11; color: Theme.muted }
                             MouseArea {
                                 id: rfArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -1150,10 +1188,23 @@ SmoothScrollView {
 
         Layout.fillWidth: true
         Layout.preferredHeight: cardCol.implicitHeight + 36
-        radius: Theme.radiusHero
+        radius: 16
         color: Theme.panel
         border.width: 1
         border.color: Theme.hairline
+
+        // Subtle macOS glass inner top highlight in Dark Mode
+        Rectangle {
+            visible: Theme.isDark
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.leftMargin: 16
+            anchors.rightMargin: 16
+            anchors.topMargin: 1
+            height: 1
+            color: "#14FFFFFF"
+        }
 
         ColumnLayout {
             id: cardCol
@@ -1165,8 +1216,9 @@ SmoothScrollView {
                 text: parent.parent.heading
                 color: Theme.ink
                 font.family: Theme.fontDisplay
-                font.pixelSize: 17
+                font.pixelSize: 16
                 font.weight: Font.DemiBold
+                font.letterSpacing: -0.2
             }
 
             ColumnLayout {
@@ -1193,21 +1245,24 @@ SmoothScrollView {
             Text { text: parent.parent.description; color: Theme.muted; font.family: Theme.fontBody; font.pixelSize: 12; wrapMode: Text.WordWrap; width: parent.width }
         }
 
+        // Authentic macOS pill toggle switch
         Rectangle {
-            Layout.preferredWidth: 42
+            Layout.preferredWidth: 44
             Layout.preferredHeight: 24
             radius: 12
-            color: parent.checked ? Theme.accent : Theme.panelActive
+            color: parent.checked ? Theme.accent : (Theme.isDark ? "#28FFFFFF" : "#22000000")
             border.width: 1
-            border.color: parent.checked ? Theme.accent : Theme.hairlineStrong
-            Behavior on color { ColorAnimation { duration: 120 } }
+            border.color: parent.checked ? "#28FFFFFF" : Theme.hairline
+            Behavior on color { ColorAnimation { duration: 140 } }
 
             Rectangle {
-                width: 18; height: 18; radius: 9
+                width: 20; height: 20; radius: 10
                 color: "#FFFFFF"
+                border.width: Theme.isDark ? 0 : 1
+                border.color: "#18000000"
                 anchors.verticalCenter: parent.verticalCenter
-                x: parent.parent.checked ? parent.width - width - 3 : 3
-                Behavior on x { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                x: parent.parent.checked ? parent.width - width - 2 : 2
+                Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
             }
 
             MouseArea {
@@ -1242,21 +1297,24 @@ SmoothScrollView {
                 model: parent.parent.choices
                 delegate: Rectangle {
                     readonly property bool isSel: parent.parent.currentValue === modelData.value
-                    width: chLbl.implicitWidth + 20
-                    height: 32
-                    radius: Theme.radiusControl
-                    color: isSel ? Theme.accentMuted : (chOptArea.containsMouse ? Theme.panelHover : Theme.canvas)
+                    width: chLbl.implicitWidth + 24
+                    height: 30
+                    radius: 15
+                    color: isSel ? Theme.accent : (chOptArea.containsMouse ? Theme.capsuleHover : Theme.capsuleBg)
                     border.width: 1
-                    border.color: isSel ? Theme.accent : Theme.hairline
+                    border.color: isSel ? "#2CFFFFFF" : Theme.capsuleBorder
+                    scale: chOptArea.pressed ? 0.96 : 1.0
+                    Behavior on color { ColorAnimation { duration: 110 } }
+                    Behavior on scale { NumberAnimation { duration: 90 } }
 
                     Text {
                         id: chLbl
                         anchors.centerIn: parent
                         text: modelData.label
-                        color: isSel ? Theme.ink : Theme.inkSoft
+                        color: isSel ? Theme.onAccent : Theme.inkSoft
                         font.family: Theme.fontBody
-                        font.pixelSize: 13
-                        font.weight: isSel ? Font.Medium : Font.Normal
+                        font.pixelSize: 12
+                        font.weight: isSel ? Font.DemiBold : Font.Medium
                     }
                     MouseArea {
                         id: chOptArea
@@ -1273,14 +1331,17 @@ SmoothScrollView {
     component SmallBtn: Rectangle {
         property string label: ""
         signal clicked()
-        implicitWidth: sbLbl.implicitWidth + 20
+        implicitWidth: sbLbl.implicitWidth + 24
         implicitHeight: 32
         Layout.preferredWidth: implicitWidth
         Layout.preferredHeight: implicitHeight
-        radius: Theme.radiusControl
-        color: sbArea.containsMouse ? Theme.panelHover : Theme.canvas
-        border.width: 1; border.color: Theme.hairlineStrong
-        Text { id: sbLbl; anchors.centerIn: parent; text: parent.label; color: Theme.ink; font.family: Theme.fontBody; font.pixelSize: 13; font.weight: Font.Medium }
+        radius: 16
+        color: sbArea.pressed ? Theme.capsulePressed : (sbArea.containsMouse ? Theme.capsuleHover : Theme.capsuleBg)
+        border.width: 1; border.color: Theme.capsuleBorder
+        scale: sbArea.pressed ? 0.96 : 1.0
+        Behavior on color { ColorAnimation { duration: 110 } }
+        Behavior on scale { NumberAnimation { duration: 90 } }
+        Text { id: sbLbl; anchors.centerIn: parent; text: parent.label; color: Theme.ink; font.family: Theme.fontBody; font.pixelSize: 12; font.weight: Font.Medium }
         MouseArea { id: sbArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: parent.clicked() }
     }
 
@@ -1317,10 +1378,10 @@ SmoothScrollView {
         Rectangle {
             Layout.preferredWidth: stepCtrlRow.implicitWidth + 8
             Layout.preferredHeight: 32
-            radius: Theme.radiusControl
-            color: Theme.canvas
+            radius: 16
+            color: Theme.capsuleBg
             border.width: 1
-            border.color: stepRoot.modified ? Theme.accent : Theme.hairlineStrong
+            border.color: stepRoot.modified ? Theme.accent : Theme.capsuleBorder
 
             Row {
                 id: stepCtrlRow
@@ -1328,8 +1389,8 @@ SmoothScrollView {
                 spacing: 2
 
                 Rectangle {
-                    width: 26; height: 24; radius: 6
-                    color: stepRoot.canDecrement && stDecArea.containsMouse ? Theme.panelHover : "transparent"
+                    width: 24; height: 24; radius: 12
+                    color: stepRoot.canDecrement && stDecArea.containsMouse ? Theme.capsuleHover : "transparent"
                     opacity: stepRoot.canDecrement ? 1.0 : 0.35
                     Text { anchors.centerIn: parent; text: "−"; color: Theme.ink; font.pixelSize: 14; font.weight: Font.Bold }
                     MouseArea {
@@ -1343,8 +1404,8 @@ SmoothScrollView {
                 }
 
                 Rectangle {
-                    width: Math.max(54, stValLbl.implicitWidth + 12); height: 24; radius: 6
-                    color: stepRoot.modified && stValArea.containsMouse ? Theme.panelHover : "transparent"
+                    width: Math.max(54, stValLbl.implicitWidth + 12); height: 24; radius: 12
+                    color: stepRoot.modified && stValArea.containsMouse ? Theme.capsuleHover : "transparent"
                     Text {
                         id: stValLbl
                         anchors.centerIn: parent
@@ -1365,8 +1426,8 @@ SmoothScrollView {
                 }
 
                 Rectangle {
-                    width: 26; height: 24; radius: 6
-                    color: stepRoot.canIncrement && stIncArea.containsMouse ? Theme.panelHover : "transparent"
+                    width: 24; height: 24; radius: 12
+                    color: stepRoot.canIncrement && stIncArea.containsMouse ? Theme.capsuleHover : "transparent"
                     opacity: stepRoot.canIncrement ? 1.0 : 0.35
                     Text { anchors.centerIn: parent; text: "+"; color: Theme.ink; font.pixelSize: 14; font.weight: Font.Bold }
                     MouseArea {

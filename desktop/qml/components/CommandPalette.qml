@@ -350,7 +350,7 @@ Item {
     // Click-outside dismissal scrim (blocks clicks & wheel scroll from reaching the app underneath)
     Rectangle {
         anchors.fill: parent
-        color: Theme.isDark ? "#28000000" : "#180F172A"
+        color: Theme.isDark ? "#40000000" : "#1C0F172A"
         opacity: root.openProgress
 
         WheelHandler {
@@ -367,45 +367,58 @@ Item {
         }
     }
 
-    // Floating VS Code-style Quick Open / Command Palette card
+    // Floating macOS Tahoe Spotlight / Command Palette glass sheet
     Item {
         id: paletteFrame
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 6 + (1.0 - root.openProgress) * -6
-        width: Math.min(parent.width - 48, 600)
-        height: Math.min(parent.height - 64, paletteCol.implicitHeight + 16)
+        y: 8 + (1.0 - root.openProgress) * -8
+        width: Math.min(parent.width - 48, 616)
+        height: Math.min(parent.height - 64, paletteCol.implicitHeight + 20)
         opacity: root.openProgress
-        scale: 0.98 + 0.02 * root.openProgress
+        scale: 0.97 + 0.03 * root.openProgress
         transformOrigin: Item.Top
 
-        // Soft floating elevation drop shadow
+        // Deep diffused Spotlight floating drop shadow
         MultiEffect {
             anchors.fill: shadowBase
             source: shadowBase
             shadowEnabled: true
-            shadowColor: Theme.isDark ? "#CC000000" : "#3A0F172A"
-            shadowBlur: 0.85
+            shadowColor: Theme.isDark ? "#D6000000" : "#360F172A"
+            shadowBlur: 0.92
             shadowHorizontalOffset: 0
-            shadowVerticalOffset: 12
-            shadowOpacity: Theme.isDark ? 0.82 : 0.42
+            shadowVerticalOffset: 16
+            shadowOpacity: Theme.isDark ? 0.85 : 0.40
         }
 
         Rectangle {
             id: shadowBase
             anchors.fill: parent
-            radius: 10
-            color: Theme.panel
+            radius: 18
+            color: Theme.glassFillStrong
             visible: false
             layer.enabled: true
         }
 
         Rectangle {
             anchors.fill: parent
-            radius: 10
-            color: Theme.panel
+            radius: 18
+            color: Theme.glassFillStrong
             border.width: 1
-            border.color: Theme.hairlineStrong
+            border.color: Theme.glassRim
             clip: true
+
+            // Top specular glass highlight
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                anchors.topMargin: 1
+                height: 1
+                color: Theme.isDark ? "#2AFFFFFF" : "#DDFFFFFF"
+                z: 5
+            }
 
             // Swallow clicks & wheel scroll inside the palette card
             WheelHandler {
@@ -425,17 +438,17 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 8
-                spacing: 6
+                anchors.margins: 10
+                spacing: 8
 
-                // Search / Command input bar (VS Code blue/accent focus ring)
+                // macOS Spotlight capsule search / command input bar
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 34
-                    radius: 6
-                    color: Theme.canvas
+                    Layout.preferredHeight: 40
+                    radius: 12
+                    color: Theme.isDark ? "#14FFFFFF" : "#90FFFFFF"
                     border.width: 1.5
-                    border.color: searchInput.activeFocus ? Theme.accent : Theme.hairlineStrong
+                    border.color: searchInput.activeFocus ? Theme.accent : Theme.capsuleBorder
 
                     HoverHandler { cursorShape: Qt.IBeamCursor }
 
@@ -450,14 +463,15 @@ Item {
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 8
-                        spacing: 8
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 10
+                        spacing: 9
 
                         IconGlyph {
                             name: "search"
-                            width: 14
-                            height: 14
+                            duotone: true
+                            width: 16
+                            height: 16
                             color: searchInput.activeFocus ? Theme.accent : Theme.muted
                         }
 
@@ -472,7 +486,7 @@ Item {
                             selectionColor: Theme.accent
                             selectedTextColor: Theme.onAccent
                             font.family: Theme.fontBody
-                            font.pixelSize: 13
+                            font.pixelSize: 14
                             verticalAlignment: TextInput.AlignVCenter
                             clip: true
 
@@ -603,28 +617,28 @@ Item {
                         readonly property bool isPlayableMedia: !isSep && (item.type === "video" || item.type === "music")
 
                         width: resultsList.width
-                        height: isSep ? 9 : 32
+                        height: isSep ? 10 : 35
 
-                        // Hairline divider between sections (like VS Code's quick actions / recently opened split)
+                        // Hairline divider between sections
                         Rectangle {
                             visible: rowWrap.isSep
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
-                            anchors.leftMargin: 6
-                            anchors.rightMargin: 6
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
                             height: 1
                             color: Theme.hairline
                         }
 
-                        // Selectable result row
+                        // Selectable macOS Spotlight pill row
                         Rectangle {
                             visible: !rowWrap.isSep
                             anchors.fill: parent
-                            radius: 5
+                            radius: 9
                             color: rowWrap.isSel
                                 ? Theme.accent
-                                : (rowMouse.containsMouse ? Theme.panelHover : "transparent")
+                                : (rowMouse.containsMouse ? Theme.capsuleHover : "transparent")
 
                             MouseArea {
                                 id: rowMouse
@@ -647,12 +661,33 @@ Item {
                                     Layout.preferredHeight: 20
 
                                     Rectangle {
+                                        id: rowThumbMask
+                                        anchors.fill: parent
+                                        radius: 5
+                                        color: "#FFFFFF"
+                                        antialiasing: true
+                                        visible: false
+                                        layer.enabled: true
+                                        layer.smooth: true
+                                    }
+
+                                    Item {
                                         visible: !rowWrap.isSep && rowWrap.item.thumbUrl && rowWrap.item.thumbUrl.length > 0
                                             && rowThumb.status === Image.Ready
                                         anchors.fill: parent
-                                        radius: 4
-                                        clip: true
-                                        color: Theme.panelActive
+                                        layer.enabled: true
+                                        layer.smooth: true
+                                        layer.effect: MultiEffect {
+                                            maskEnabled: true
+                                            maskSource: rowThumbMask
+                                            maskThresholdMin: 0.5
+                                            maskSpreadAtMin: 1.0
+                                        }
+
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            color: Theme.panelActive
+                                        }
 
                                         Image {
                                             id: rowThumb
@@ -661,6 +696,8 @@ Item {
                                             fillMode: Image.PreserveAspectCrop
                                             asynchronous: true
                                             cache: true
+                                            smooth: true
+                                            mipmap: true
                                         }
                                     }
 
@@ -668,9 +705,10 @@ Item {
                                         anchors.centerIn: parent
                                         visible: !(rowWrap.item.thumbUrl && rowWrap.item.thumbUrl.length > 0 && rowThumb.status === Image.Ready)
                                         name: root.iconForRow(rowWrap.item)
-                                        width: 15
-                                        height: 15
-                                        color: rowWrap.isSel ? Theme.onAccent : Theme.muted
+                                        duotone: true
+                                        width: 16
+                                        height: 16
+                                        color: rowWrap.isSel ? Theme.onAccent : Theme.inkSoft
                                     }
                                 }
 
@@ -767,12 +805,12 @@ Item {
                                                 font.pixelSize: 10
                                             }
                                             Rectangle {
-                                                width: keyLbl.implicitWidth + 10
-                                                height: 19
-                                                radius: 4
-                                                color: rowWrap.isSel ? "#28FFFFFF" : Theme.canvas
+                                                width: keyLbl.implicitWidth + 12
+                                                height: 20
+                                                radius: 6
+                                                color: rowWrap.isSel ? "#30FFFFFF" : Theme.capsuleBg
                                                 border.width: 1
-                                                border.color: rowWrap.isSel ? "#35FFFFFF" : Theme.hairlineStrong
+                                                border.color: rowWrap.isSel ? "#3AFFFFFF" : Theme.capsuleBorder
                                                 Text {
                                                     id: keyLbl
                                                     anchors.centerIn: parent

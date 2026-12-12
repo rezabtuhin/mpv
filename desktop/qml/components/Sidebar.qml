@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Rectangle {
+Item {
     id: root
     property string activeSection: "home"
     property bool collapsed: false
@@ -13,33 +13,38 @@ Rectangle {
 
     implicitWidth: collapsed ? Theme.sidebarCollapsedWidth : Theme.sidebarWidth
     width: implicitWidth
-    color: Theme.chrome
-    Behavior on color { ColorAnimation { duration: 150 } }
 
     Behavior on implicitWidth {
         NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
     }
 
-    // Right hairline border
-    Rectangle {
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        anchors.right: parent.right
-        width: 1
-        color: Theme.hairline
-    }
-
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 10
-        spacing: 6
+        anchors.leftMargin: 12
+        anchors.rightMargin: 12
+        anchors.topMargin: 8
+        anchors.bottomMargin: 14
+        spacing: 3
 
-        // Primary navigation
+        // Subtle macOS Finder-style section label ("Library")
+        Text {
+            visible: !root.collapsed
+            text: "Library"
+            color: Theme.muted
+            font.family: Theme.fontBody
+            font.pixelSize: 11
+            font.weight: Font.Medium
+            Layout.leftMargin: 10
+            Layout.bottomMargin: 4
+            opacity: 0.85
+        }
+
+        // Primary navigation (monochrome Duotone icons + glassmorphic rimmed selection pill)
         Repeater {
             model: [
-                { id: "home", label: "Home", icon: "home" },
-                { id: "videos", label: "Videos", icon: "videos" },
-                { id: "music", label: "Music", icon: "music" },
+                { id: "home",    label: "Home",    icon: "home" },
+                { id: "videos",  label: "Videos",  icon: "videos" },
+                { id: "music",   label: "Music",   icon: "music" },
                 { id: "network", label: "Network", icon: "network" }
             ]
 
@@ -53,15 +58,29 @@ Rectangle {
             }
         }
 
-        // Subtle divider
+        // Section spacing + "Collections" label (mirrors Favourites / Locations rhythm)
+        Item { Layout.preferredHeight: root.collapsed ? 8 : 14 }
+
         Rectangle {
+            visible: root.collapsed
             Layout.fillWidth: true
             Layout.leftMargin: 6
             Layout.rightMargin: 6
-            Layout.topMargin: 6
             Layout.bottomMargin: 6
             height: 1
             color: Theme.hairline
+        }
+
+        Text {
+            visible: !root.collapsed
+            text: "Collections"
+            color: Theme.muted
+            font.family: Theme.fontBody
+            font.pixelSize: 11
+            font.weight: Font.Medium
+            Layout.leftMargin: 10
+            Layout.bottomMargin: 4
+            opacity: 0.85
         }
 
         // Queue & Playlists
@@ -86,7 +105,7 @@ Rectangle {
 
         Item { Layout.fillHeight: true }
 
-        // Settings anchored at bottom
+        // Settings anchored cleanly at bottom
         NavItem {
             itemId: "settings"
             label: "Settings"
@@ -108,68 +127,89 @@ Rectangle {
         signal clicked()
 
         Layout.fillWidth: true
-        Layout.preferredHeight: 38
-        radius: Theme.radiusControl
-        color: selected ? Theme.panelActive : (navArea.containsMouse ? Theme.panelHover : "transparent")
+        Layout.preferredHeight: 36
+        radius: 10
+        color: selected
+            ? Theme.sidebarActiveFill
+            : (navArea.pressed ? Theme.capsulePressed : (navArea.containsMouse ? Theme.sidebarHoverFill : "transparent"))
+        border.width: 1
+        border.color: selected
+            ? Theme.sidebarActiveRim
+            : (navArea.containsMouse ? Theme.sidebarHoverRim : "transparent")
         scale: navArea.pressed ? 0.98 : 1.0
-        Behavior on color { ColorAnimation { duration: Theme.animFast } }
+        Behavior on color { ColorAnimation { duration: 120 } }
+        Behavior on border.color { ColorAnimation { duration: 120 } }
         Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
-        // Left active indicator pill (theater vermilion)
+        // Delicate top inner specular edge sheen on active frosted glass pill
         Rectangle {
+            visible: nav.selected
             anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            width: 3
-            height: nav.selected ? 18 : 0
-            opacity: nav.selected ? 1.0 : 0.0
-            radius: 2
-            color: Theme.accent
-            Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-            Behavior on opacity { NumberAnimation { duration: 140 } }
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.leftMargin: 10
+            anchors.rightMargin: 10
+            anchors.topMargin: 1
+            height: 1
+            color: Theme.isDark ? "#28FFFFFF" : "#FFFFFFFF"
         }
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 0
+            anchors.leftMargin: nav.compact ? 0 : 4
             anchors.rightMargin: nav.compact ? 0 : 10
-            spacing: 4
+            spacing: 6
 
+            // Monochrome Duotone icon centered at x=34px in both expanded & collapsed states
             Item {
-                Layout.preferredWidth: 44
+                Layout.fillWidth: nav.compact
+                Layout.preferredWidth: nav.compact ? -1 : 36
                 Layout.fillHeight: true
+
                 IconGlyph {
                     anchors.centerIn: parent
                     name: nav.iconName
-                    width: 17
-                    height: 17
-                    color: nav.selected ? Theme.ink : Theme.muted
+                    duotone: true
+                    secondaryOpacity: nav.selected ? 0.48 : 0.40
+                    width: 18
+                    height: 18
+                    color: nav.selected
+                        ? Theme.ink
+                        : (navArea.containsMouse ? Theme.ink : (Theme.isDark ? "#A4A4AC" : "#4A4D56"))
+                    Behavior on color { ColorAnimation { duration: 120 } }
                 }
             }
 
             Text {
                 visible: !nav.compact
                 text: nav.label
-                color: nav.selected ? Theme.ink : Theme.inkSoft
+                color: nav.selected ? Theme.ink : (navArea.containsMouse ? Theme.ink : Theme.inkSoft)
                 font.family: Theme.fontBody
-                font.pixelSize: 14
+                font.pixelSize: 13
                 font.weight: nav.selected ? Font.Medium : Font.Normal
                 elide: Text.ElideRight
                 Layout.fillWidth: true
+                Behavior on color { ColorAnimation { duration: 120 } }
             }
 
+            // Frosted glass queue count pill
             Rectangle {
                 visible: !nav.compact && nav.badgeText.length > 0
                 Layout.preferredWidth: Math.max(20, badgeLbl.implicitWidth + 10)
-                Layout.preferredHeight: 18
-                radius: 9
-                color: Theme.panel
+                Layout.preferredHeight: 19
+                radius: 9.5
+                color: nav.selected ? (Theme.isDark ? "#1EFFFFFF" : "#C8FFFFFF") : Theme.capsuleBg
+                border.width: 1
+                border.color: nav.selected ? Theme.sidebarActiveRim : Theme.capsuleBorder
+
                 Text {
                     id: badgeLbl
                     anchors.centerIn: parent
                     text: nav.badgeText
-                    color: Theme.muted
+                    color: nav.selected ? Theme.ink : Theme.muted
                     font.family: Theme.fontBody
                     font.pixelSize: 11
+                    font.weight: Font.Medium
                 }
             }
         }

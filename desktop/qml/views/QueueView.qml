@@ -18,41 +18,80 @@ SmoothScrollView {
         y: 22
         spacing: 20
 
-        RowLayout {
+        ColumnLayout {
             Layout.fillWidth: true
-            spacing: 10
+            spacing: 12
 
-            Text {
-                text: "Play queue"
-                color: Theme.ink
-                font.family: Theme.fontDisplay
-                font.pixelSize: 28
-                font.weight: Font.Bold
+            RowLayout {
                 Layout.fillWidth: true
+                spacing: 10
+
+                Text {
+                    text: "Play queue"
+                    color: Theme.ink
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: 28
+                    font.weight: Font.Bold
+                    font.letterSpacing: -0.4
+                    Layout.fillWidth: true
+                }
+
+                Row {
+                    visible: mainCol.width >= 660
+                    spacing: 8
+                    QueueBtn {
+                        iconName: "shuffle"
+                        label: mpv.shuffled ? "Shuffled" : "Shuffle"
+                        active: mpv.shuffled
+                        onClicked: mpv.toggleShuffle()
+                    }
+                    QueueBtn {
+                        iconName: "repeat"
+                        label: "Repeat: " + mpv.loopMode
+                        active: mpv.loopMode !== "off"
+                        onClicked: mpv.cycleLoopMode()
+                    }
+                    QueueBtn {
+                        iconName: "plus"
+                        label: "Add files"
+                        onClicked: root.addFilesRequested()
+                    }
+                    QueueBtn {
+                        visible: mpv.playlistCount > 1
+                        iconName: "trash"
+                        label: "Clear upcoming"
+                        onClicked: mpv.clearPlaylist()
+                    }
+                }
             }
 
-            QueueBtn {
-                iconName: "shuffle"
-                label: mpv.shuffled ? "Shuffled" : "Shuffle"
-                active: mpv.shuffled
-                onClicked: mpv.toggleShuffle()
-            }
-            QueueBtn {
-                iconName: "repeat"
-                label: "Repeat: " + mpv.loopMode
-                active: mpv.loopMode !== "off"
-                onClicked: mpv.cycleLoopMode()
-            }
-            QueueBtn {
-                iconName: "plus"
-                label: "Add files"
-                onClicked: root.addFilesRequested()
-            }
-            QueueBtn {
-                visible: mpv.playlistCount > 1
-                iconName: "trash"
-                label: "Clear upcoming"
-                onClicked: mpv.clearPlaylist()
+            Flow {
+                visible: mainCol.width < 660
+                Layout.fillWidth: true
+                spacing: 8
+                QueueBtn {
+                    iconName: "shuffle"
+                    label: mpv.shuffled ? "Shuffled" : "Shuffle"
+                    active: mpv.shuffled
+                    onClicked: mpv.toggleShuffle()
+                }
+                QueueBtn {
+                    iconName: "repeat"
+                    label: "Repeat: " + mpv.loopMode
+                    active: mpv.loopMode !== "off"
+                    onClicked: mpv.cycleLoopMode()
+                }
+                QueueBtn {
+                    iconName: "plus"
+                    label: "Add files"
+                    onClicked: root.addFilesRequested()
+                }
+                QueueBtn {
+                    visible: mpv.playlistCount > 1
+                    iconName: "trash"
+                    label: "Clear upcoming"
+                    onClicked: mpv.clearPlaylist()
+                }
             }
         }
 
@@ -69,7 +108,7 @@ SmoothScrollView {
             ColumnLayout {
                 anchors.centerIn: parent
                 spacing: 10
-                IconGlyph { Layout.alignment: Qt.AlignHCenter; name: "queue"; width: 32; height: 32; color: Theme.subtle }
+                IconGlyph { Layout.alignment: Qt.AlignHCenter; name: "queue"; duotone: true; width: 34; height: 34; color: Theme.muted }
                 Text {
                     Layout.alignment: Qt.AlignHCenter
                     text: "Your queue is empty"
@@ -98,12 +137,13 @@ SmoothScrollView {
                 delegate: Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 52
-                    radius: Theme.radiusControl
+                    radius: Theme.radiusCard
                     color: modelData.current
                         ? Theme.panelActive
                         : (qiArea.containsMouse ? Theme.panelHover : Theme.panel)
                     border.width: 1
                     border.color: modelData.current ? Theme.hairlineStrong : Theme.hairline
+                    Behavior on color { ColorAnimation { duration: 110 } }
 
                     RowLayout {
                         anchors.fill: parent
@@ -154,8 +194,8 @@ SmoothScrollView {
                         }
 
                         Rectangle {
-                            Layout.preferredWidth: 30; Layout.preferredHeight: 30; radius: Theme.radiusControl
-                            color: rmArea.containsMouse ? Theme.panelActive : "transparent"
+                            Layout.preferredWidth: 30; Layout.preferredHeight: 30; radius: 15
+                            color: rmArea.containsMouse ? Theme.capsuleHover : "transparent"
                             IconGlyph { anchors.centerIn: parent; name: "close"; width: 12; height: 12; color: Theme.muted }
                             MouseArea {
                                 id: rmArea
@@ -195,19 +235,26 @@ SmoothScrollView {
         property bool active: false
         signal clicked()
 
-        Layout.preferredWidth: qbRow.implicitWidth + 22
-        Layout.preferredHeight: 34
-        radius: Theme.radiusControl
-        color: active ? Theme.accentMuted : (qbArea.containsMouse ? Theme.panelHover : Theme.panel)
+        implicitWidth: qbRow.implicitWidth + 26
+        implicitHeight: 34
+        width: implicitWidth
+        height: implicitHeight
+        Layout.preferredWidth: implicitWidth
+        Layout.preferredHeight: implicitHeight
+        radius: 17
+        color: active ? Theme.accent : (qbArea.pressed ? Theme.capsulePressed : (qbArea.containsMouse ? Theme.capsuleHover : Theme.capsuleBg))
         border.width: 1
-        border.color: active ? Theme.accent : Theme.hairline
+        border.color: active ? "#2EFFFFFF" : Theme.capsuleBorder
+        scale: qbArea.pressed ? 0.96 : 1.0
+        Behavior on color { ColorAnimation { duration: 110 } }
+        Behavior on scale { NumberAnimation { duration: 90 } }
 
         RowLayout {
             id: qbRow
             anchors.centerIn: parent
             spacing: 7
-            IconGlyph { name: parent.parent.iconName; width: 14; height: 14; color: parent.parent.active ? Theme.accent : Theme.inkSoft }
-            Text { text: parent.parent.label; color: Theme.ink; font.family: Theme.fontBody; font.pixelSize: 13; font.weight: Font.Medium }
+            IconGlyph { name: parent.parent.iconName; width: 14; height: 14; color: parent.parent.active ? Theme.onAccent : Theme.inkSoft }
+            Text { text: parent.parent.label; color: parent.parent.active ? Theme.onAccent : Theme.ink; font.family: Theme.fontBody; font.pixelSize: 13; font.weight: parent.parent.active ? Font.DemiBold : Font.Medium }
         }
         MouseArea { id: qbArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: parent.clicked() }
     }

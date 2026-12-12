@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Effects
 import QtQuick.Layouts
 import "../components"
 
@@ -99,16 +100,22 @@ SmoothScrollView {
                 font.family: Theme.fontDisplay
                 font.pixelSize: 28
                 font.weight: Font.Bold
+                font.letterSpacing: -0.4
             }
 
             Item { Layout.fillWidth: true }
 
             Rectangle {
                 visible: mediaLib.musicTracks.length > 0
-                Layout.preferredWidth: shRow.implicitWidth + 26
-                Layout.preferredHeight: 36
-                radius: Theme.radiusControl
+                Layout.preferredWidth: shRow.implicitWidth + 28
+                Layout.preferredHeight: 34
+                radius: 17
                 color: shArea.containsMouse ? Theme.accentHover : Theme.accent
+                border.width: 1
+                border.color: "#2EFFFFFF"
+                scale: shArea.pressed ? 0.96 : 1.0
+                Behavior on color { ColorAnimation { duration: 110 } }
+                Behavior on scale { NumberAnimation { duration: 90 } }
 
                 RowLayout {
                     id: shRow
@@ -133,18 +140,21 @@ SmoothScrollView {
             }
 
             Rectangle {
-                Layout.preferredWidth: addMRow.implicitWidth + 24
-                Layout.preferredHeight: 36
-                radius: Theme.radiusControl
-                color: addMArea.containsMouse ? Theme.panelHover : Theme.panel
+                Layout.preferredWidth: addMRow.implicitWidth + 28
+                Layout.preferredHeight: 34
+                radius: 17
+                color: addMArea.pressed ? Theme.capsulePressed : (addMArea.containsMouse ? Theme.capsuleHover : Theme.capsuleBg)
                 border.width: 1
-                border.color: Theme.hairline
+                border.color: Theme.capsuleBorder
+                scale: addMArea.pressed ? 0.96 : 1.0
+                Behavior on color { ColorAnimation { duration: 110 } }
+                Behavior on scale { NumberAnimation { duration: 90 } }
 
                 RowLayout {
                     id: addMRow
                     anchors.centerIn: parent
                     spacing: 8
-                    IconGlyph { name: "folder-plus"; width: 15; height: 15; color: Theme.inkSoft }
+                    IconGlyph { name: "folder-plus"; duotone: true; width: 16; height: 16; color: Theme.inkSoft }
                     Text {
                         text: "Add folder"
                         color: Theme.ink
@@ -192,10 +202,13 @@ SmoothScrollView {
                         { id: "duration", label: "Duration" }
                     ]
                     delegate: Rectangle {
-                        width: msLbl.implicitWidth + 16
+                        width: msLbl.implicitWidth + 20
                         height: 30
-                        radius: Theme.radiusControl
-                        color: mediaLib.musicSort === modelData.id ? Theme.panelActive : (msArea.containsMouse ? Theme.panelHover : "transparent")
+                        radius: 15
+                        color: mediaLib.musicSort === modelData.id ? Theme.capsuleHover : (msArea.containsMouse ? Theme.capsuleBg : "transparent")
+                        border.width: mediaLib.musicSort === modelData.id ? 1 : 0
+                        border.color: Theme.capsuleBorder
+                        Behavior on color { ColorAnimation { duration: 110 } }
                         Text {
                             id: msLbl
                             anchors.centerIn: parent
@@ -203,6 +216,7 @@ SmoothScrollView {
                             color: mediaLib.musicSort === modelData.id ? Theme.ink : Theme.muted
                             font.family: Theme.fontBody
                             font.pixelSize: 13
+                            font.weight: mediaLib.musicSort === modelData.id ? Font.Medium : Font.Normal
                         }
                         MouseArea {
                             id: msArea
@@ -228,9 +242,9 @@ SmoothScrollView {
             visible: root.selectedGroupTitle.length > 0
             spacing: 10
             Rectangle {
-                Layout.preferredWidth: 30; Layout.preferredHeight: 30; radius: Theme.radiusControl
-                color: gbArea.containsMouse ? Theme.panelHover : Theme.panel
-                border.width: 1; border.color: Theme.hairline
+                Layout.preferredWidth: 32; Layout.preferredHeight: 32; radius: 16
+                color: gbArea.containsMouse ? Theme.capsuleHover : Theme.capsuleBg
+                border.width: 1; border.color: Theme.capsuleBorder
                 IconGlyph { anchors.centerIn: parent; name: "back"; width: 14; height: 14; color: Theme.ink }
                 MouseArea { id: gbArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.clearGroup() }
             }
@@ -256,7 +270,7 @@ SmoothScrollView {
             ColumnLayout {
                 anchors.centerIn: parent
                 spacing: 12
-                IconGlyph { Layout.alignment: Qt.AlignHCenter; name: "music"; width: 32; height: 32; color: Theme.subtle }
+                IconGlyph { Layout.alignment: Qt.AlignHCenter; name: "music"; duotone: true; width: 34; height: 34; color: Theme.muted }
                 Text {
                     Layout.alignment: Qt.AlignHCenter
                     text: "No music found"
@@ -329,7 +343,7 @@ SmoothScrollView {
                             font.weight: trackRow.isCurrent ? Font.Medium : Font.Normal
                             elide: Text.ElideRight
                             Layout.fillWidth: true
-                            Layout.preferredWidth: 260
+                            Layout.minimumWidth: 120
                         }
 
                         Text {
@@ -338,16 +352,17 @@ SmoothScrollView {
                             font.family: Theme.fontBody
                             font.pixelSize: 13
                             elide: Text.ElideRight
-                            Layout.preferredWidth: 160
+                            Layout.preferredWidth: mainCol.width >= 680 ? 150 : 115
                         }
 
                         Text {
+                            visible: mainCol.width >= 680
                             text: modelData.album || "Unknown album"
                             color: Theme.muted
                             font.family: Theme.fontBody
                             font.pixelSize: 13
                             elide: Text.ElideRight
-                            Layout.preferredWidth: 160
+                            Layout.preferredWidth: 150
                         }
 
                         Text {
@@ -423,23 +438,55 @@ SmoothScrollView {
                         anchors.margins: 12
                         spacing: 14
 
-                        Rectangle {
+                        Item {
                             Layout.preferredWidth: 50
                             Layout.preferredHeight: 50
-                            radius: 25
-                            color: Theme.panelActive
-                            clip: true
-                            Image {
+
+                            Rectangle {
+                                id: artistMask
                                 anchors.fill: parent
-                                source: modelData.thumbUrl
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
+                                radius: 25
+                                color: "#FFFFFF"
+                                antialiasing: true
+                                visible: false
+                                layer.enabled: true
+                                layer.smooth: true
                             }
-                            IconGlyph {
-                                anchors.centerIn: parent
-                                name: "music"
-                                width: 20; height: 20
-                                color: Theme.subtle
+
+                            Item {
+                                anchors.fill: parent
+                                layer.enabled: true
+                                layer.smooth: true
+                                layer.effect: MultiEffect {
+                                    maskEnabled: true
+                                    maskSource: artistMask
+                                    maskThresholdMin: 0.5
+                                    maskSpreadAtMin: 1.0
+                                }
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    color: Theme.panelActive
+                                }
+
+                                Image {
+                                    id: artistImg
+                                    anchors.fill: parent
+                                    source: modelData.thumbUrl
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    smooth: true
+                                    mipmap: true
+                                }
+
+                                IconGlyph {
+                                    anchors.centerIn: parent
+                                    visible: artistImg.status !== Image.Ready
+                                    name: "music"
+                                    duotone: true
+                                    width: 21; height: 21
+                                    color: Theme.muted
+                                }
                             }
                         }
 

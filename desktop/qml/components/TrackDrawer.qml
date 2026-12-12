@@ -12,15 +12,15 @@ Rectangle {
     signal loadSubtitleClicked()
 
     width: 356
-    color: Theme.chrome
+    color: Theme.glassFillStrong
 
-    // Crisp left hairline
+    // Crisp left glass rim hairline
     Rectangle {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         width: 1
-        color: Theme.hairlineStrong
+        color: Theme.glassRim
     }
 
     // Absorb stray clicks so video doesn't pause when clicking drawer whitespace
@@ -57,8 +57,8 @@ Rectangle {
             Rectangle {
                 Layout.preferredWidth: 30
                 Layout.preferredHeight: 30
-                radius: Theme.radiusControl
-                color: dCloseArea.containsMouse ? Theme.panelHover : "transparent"
+                radius: 15
+                color: dCloseArea.containsMouse ? Theme.capsuleHover : "transparent"
                 IconGlyph { anchors.centerIn: parent; name: "close"; width: 14; height: 14; color: Theme.inkSoft }
                 MouseArea {
                     id: dCloseArea
@@ -70,7 +70,7 @@ Rectangle {
             }
         }
 
-        // Compact section tab bar (Video mode only; Audio mode opens Speed & Sync cleanly without video tabs)
+        // Compact macOS capsule tab bar (Video mode only; Audio mode opens Speed & Sync cleanly without video tabs)
         RowLayout {
             visible: !root.isAudioMode
             Layout.fillWidth: true
@@ -87,18 +87,18 @@ Rectangle {
                 delegate: Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 30
-                    radius: Theme.radiusControl
-                    color: root.activeTab === modelData.id ? Theme.panelActive : (tabArea.containsMouse ? Theme.panelHover : "transparent")
+                    radius: 15
+                    color: root.activeTab === modelData.id ? Theme.accent : (tabArea.containsMouse ? Theme.capsuleHover : "transparent")
                     border.width: root.activeTab === modelData.id ? 1 : 0
-                    border.color: Theme.hairlineStrong
+                    border.color: "#2CFFFFFF"
 
                     Text {
                         anchors.centerIn: parent
                         text: modelData.label
-                        color: root.activeTab === modelData.id ? Theme.ink : Theme.muted
+                        color: root.activeTab === modelData.id ? Theme.onAccent : Theme.muted
                         font.family: Theme.fontBody
                         font.pixelSize: 12
-                        font.weight: root.activeTab === modelData.id ? Font.Medium : Font.Normal
+                        font.weight: root.activeTab === modelData.id ? Font.DemiBold : Font.Normal
                     }
                     MouseArea {
                         id: tabArea
@@ -577,10 +577,10 @@ Rectangle {
         signal clicked()
 
         Layout.preferredHeight: 34
-        radius: Theme.radiusControl
-        color: active ? Theme.accentMuted : (apArea.containsMouse ? Theme.panelHover : Theme.panel)
+        radius: 17
+        color: active ? Theme.accentMuted : (apArea.containsMouse ? Theme.capsuleHover : Theme.capsuleBg)
         border.width: 1
-        border.color: active ? Theme.accent : Theme.hairline
+        border.color: active ? Theme.accent : Theme.capsuleBorder
         scale: apArea.pressed ? 0.97 : 1.0
         Behavior on color { ColorAnimation { duration: Theme.animFast } }
         Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
