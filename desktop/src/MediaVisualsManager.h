@@ -48,6 +48,8 @@ public:
 
     // Music -> Artists tab real portraits (falls back cleanly to album art fallbackUrl if not found)
     Q_INVOKABLE QString artistAvatarUrl(const QString &artistRaw, const QString &fallbackUrl = QString());
+    // Individual Artist Page hero banner (prefers widescreen fanart, then high-res portrait, then fallbackUrl)
+    Q_INVOKABLE QString artistBannerUrl(const QString &artistRaw, const QString &fallbackUrl = QString());
     Q_INVOKABLE void prefetchArtistAvatars(const QStringList &artists);
 
     Q_INVOKABLE void clearCache();

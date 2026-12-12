@@ -458,6 +458,28 @@ QString MediaVisualsManager::artistAvatarUrl(const QString &artistRaw, const QSt
     return fallbackUrl;
 }
 
+QString MediaVisualsManager::artistBannerUrl(const QString &artistRaw, const QString &fallbackUrl)
+{
+    const QString primary = primaryArtistName(artistRaw);
+    if (primary.isEmpty()) return fallbackUrl;
+
+    const QString key = normalizeArtistKey(primary);
+    const ArtistCacheEntry cached = loadArtistCache(key);
+
+    // If widescreen fanart/slides haven't been fetched for this artist yet, request them asynchronously
+    if (!cached.slidesFetched && !(cached.hasMeta && cached.isFreshMiss)) {
+        enqueueArtistFetch(primary, true, 0);
+    }
+
+    if (!cached.slideFiles.isEmpty()) {
+        return toFileUrl(cached.slideFiles.first());
+    }
+    if (!cached.avatarFile.isEmpty()) {
+        return toFileUrl(cached.avatarFile);
+    }
+    return fallbackUrl;
+}
+
 void MediaVisualsManager::prefetchArtistAvatars(const QStringList &artists)
 {
     for (const QString &raw : artists) {
@@ -861,6 +883,7 @@ void MediaVisualsManager::finalizeArtistJob(const std::shared_ptr<ArtistFetchJob
     }
 
     const bool avatarChanged = (!finalAvatar.isEmpty() && m_avatarMemCache.value(job->artistKey) != finalAvatar);
+    const bool slidesChanged = (job->wantSlides && !finalSlides.isEmpty() && finalSlides != prev.slideFiles);
     m_avatarMemCache.insert(job->artistKey, finalAvatar);
 
     m_inFlightKeys.remove(job->artistKey);
@@ -868,7 +891,7 @@ void MediaVisualsManager::finalizeArtistJob(const std::shared_ptr<ArtistFetchJob
         m_inFlightSlidesKeys.remove(job->artistKey);
     }
 
-    if (avatarChanged) {
+    if (avatarChanged || slidesChanged) {
         ++m_artistRevision;
         emit artistRevisionChanged();
     }

@@ -406,7 +406,12 @@ Window {
                 Layout.maximumWidth: implicitWidth
                 activeSection: appWindow.currentSection
                 queueCount: mpv.playlistCount
-                onSectionSelected: (sec) => appWindow.currentSection = sec
+                onSectionSelected: (sec) => {
+                    if (sec === "music" && appWindow.currentSection === "music") {
+                        musicView.clearGroup()
+                    }
+                    appWindow.currentSection = sec
+                }
                 onOpenFileClicked: openFileDialog.open()
             }
 
@@ -456,7 +461,18 @@ Window {
                     }
 
                     MusicView {
+                        id: musicView
                         onPlayTracks: (paths, idx) => appWindow.playTrackList(paths, idx, false)
+                        onShuffleTracks: (paths) => {
+                            if (paths && paths.length > 0) {
+                                var copy = paths.slice()
+                                for (var i = copy.length - 1; i > 0; --i) {
+                                    var j = Math.floor(Math.random() * (i + 1))
+                                    var tmp = copy[i]; copy[i] = copy[j]; copy[j] = tmp
+                                }
+                                appWindow.playTrackList(copy, 0, false)
+                            }
+                        }
                         onEnqueueTrack: (p) => mpv.openFile(p, true, 0)
                         onShuffleAllMusic: {
                             var all = mediaLib.allMusicPaths()

@@ -199,39 +199,6 @@ SmoothScrollView {
                 z: 4
             }
 
-            // Minimal interactive artist slideshow indicator dots (bottom-right, audio hero with 2+ artist photos)
-            Row {
-                visible: root.heroIsMusic && heroShow.slideCount > 1
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.rightMargin: 22
-                anchors.bottomMargin: 20
-                spacing: 6
-                z: 5
-
-                Repeater {
-                    model: heroShow.slideCount
-                    delegate: Rectangle {
-                        readonly property bool isCurr: index === heroShow.currentSlideIndex
-                        width: isCurr ? 20 : 6
-                        height: 6
-                        radius: 3
-                        color: isCurr ? "#EEFFFFFF" : (dotArea.containsMouse ? "#AAFFFFFF" : "#55FFFFFF")
-                        Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                        Behavior on color { ColorAnimation { duration: 180 } }
-
-                        MouseArea {
-                            id: dotArea
-                            anchors.fill: parent
-                            anchors.margins: -4
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: heroShow.jumpToSlide(index)
-                        }
-                    }
-                }
-            }
-
             ColumnLayout {
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
