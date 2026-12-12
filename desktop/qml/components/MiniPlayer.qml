@@ -370,12 +370,15 @@ Item {
 
                     MiniBtn {
                         iconName: "shuffle"
+                        iconSize: 15
                         active: mpv.shuffled
                         onClicked: mpv.toggleShuffle()
                     }
                     MiniBtn {
-                        iconName: "repeat"
+                        iconName: mpv.loopMode === "one" ? "repeat-one" : "repeat"
+                        iconSize: 15
                         active: mpv.loopMode !== "off"
+                        solidActive: mpv.loopMode === "one"
                         onClicked: mpv.cycleLoopMode()
                     }
                     MiniBtn { iconName: "queue"; onClicked: root.queueRequested() }
@@ -389,6 +392,7 @@ Item {
         property string iconName: ""
         property int iconSize: 14
         property bool active: false
+        property bool solidActive: false
         signal clicked()
 
         width: 28
@@ -396,9 +400,11 @@ Item {
         Layout.preferredWidth: 28
         Layout.preferredHeight: 28
         radius: 14
-        color: btnArea.pressed ? Theme.capsulePressed : (btnArea.containsMouse ? Theme.capsuleHover : "transparent")
+        color: solidActive
+            ? (btnArea.pressed ? Qt.darker(Theme.accent, 1.12) : Theme.accent)
+            : (btnArea.pressed ? Theme.capsulePressed : (btnArea.containsMouse ? Theme.capsuleHover : (active ? Theme.accentMuted : "transparent")))
         scale: btnArea.pressed ? 0.90 : 1.0
-        Behavior on color { ColorAnimation { duration: 100 } }
+        Behavior on color { ColorAnimation { duration: 110 } }
         Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
         IconGlyph {
@@ -406,7 +412,9 @@ Item {
             name: parent.iconName
             width: parent.iconSize
             height: parent.iconSize
-            color: parent.active ? Theme.accent : (btnArea.containsMouse ? Theme.ink : Theme.inkSoft)
+            color: parent.solidActive
+                ? Theme.onAccent
+                : (parent.active ? Theme.accent : (btnArea.containsMouse ? Theme.ink : Theme.inkSoft))
         }
 
         MouseArea {

@@ -1604,39 +1604,81 @@ Item {
 
                                                     Item { Layout.fillWidth: true }
 
-                                                    Rectangle {
-                                                        readonly property bool canUp: index > 0
-                                                        Layout.preferredWidth: 28
-                                                        Layout.preferredHeight: 26
-                                                        radius: 7
-                                                        color: canUp && upArea.containsMouse ? Theme.capsuleHover : "transparent"
-                                                        opacity: canUp ? 1.0 : 0.28
-                                                        Text { anchors.centerIn: parent; text: "↑"; color: Theme.ink; font.pixelSize: 13; font.weight: Font.Medium }
-                                                        MouseArea {
-                                                            id: upArea
-                                                            anchors.fill: parent
-                                                            enabled: parent.canUp
-                                                            hoverEnabled: true
-                                                            cursorShape: parent.canUp ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                                            onClicked: lyricsMgr.moveProvider(index, index - 1)
-                                                        }
-                                                    }
+                                                    Row {
+                                                        spacing: 6
 
-                                                    Rectangle {
-                                                        readonly property bool canDown: index + 1 < providerRepeater.count
-                                                        Layout.preferredWidth: 28
-                                                        Layout.preferredHeight: 26
-                                                        radius: 7
-                                                        color: canDown && downArea.containsMouse ? Theme.capsuleHover : "transparent"
-                                                        opacity: canDown ? 1.0 : 0.28
-                                                        Text { anchors.centerIn: parent; text: "↓"; color: Theme.ink; font.pixelSize: 13; font.weight: Font.Medium }
-                                                        MouseArea {
-                                                            id: downArea
-                                                            anchors.fill: parent
-                                                            enabled: parent.canDown
-                                                            hoverEnabled: true
-                                                            cursorShape: parent.canDown ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                                            onClicked: lyricsMgr.moveProvider(index, index + 1)
+                                                        Rectangle {
+                                                            id: moveUpBtn
+                                                            readonly property bool canUp: index > 0
+                                                            width: 28
+                                                            height: 28
+                                                            radius: 14
+                                                            color: canUp && upArea.pressed
+                                                                ? Theme.capsulePressed
+                                                                : (canUp && upArea.containsMouse ? Theme.capsuleHover : Theme.capsuleBg)
+                                                            border.width: 1
+                                                            border.color: canUp && upArea.containsMouse ? Theme.hairlineStrong : Theme.capsuleBorder
+                                                            opacity: canUp ? 1.0 : 0.30
+                                                            scale: canUp && upArea.pressed ? 0.90 : 1.0
+                                                            Behavior on color { ColorAnimation { duration: 100 } }
+                                                            Behavior on border.color { ColorAnimation { duration: 100 } }
+                                                            Behavior on scale { NumberAnimation { duration: 85; easing.type: Easing.OutCubic } }
+
+                                                            IconGlyph {
+                                                                anchors.centerIn: parent
+                                                                name: "chevron-up"
+                                                                width: 14
+                                                                height: 14
+                                                                strokeWidth: 2.0
+                                                                color: moveUpBtn.canUp && upArea.containsMouse ? Theme.ink : Theme.inkSoft
+                                                                Behavior on color { ColorAnimation { duration: 100 } }
+                                                            }
+
+                                                            MouseArea {
+                                                                id: upArea
+                                                                anchors.fill: parent
+                                                                enabled: moveUpBtn.canUp
+                                                                hoverEnabled: true
+                                                                cursorShape: moveUpBtn.canUp ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                                                onClicked: lyricsMgr.moveProvider(index, index - 1)
+                                                            }
+                                                        }
+
+                                                        Rectangle {
+                                                            id: moveDownBtn
+                                                            readonly property bool canDown: index + 1 < providerRepeater.count
+                                                            width: 28
+                                                            height: 28
+                                                            radius: 14
+                                                            color: canDown && downArea.pressed
+                                                                ? Theme.capsulePressed
+                                                                : (canDown && downArea.containsMouse ? Theme.capsuleHover : Theme.capsuleBg)
+                                                            border.width: 1
+                                                            border.color: canDown && downArea.containsMouse ? Theme.hairlineStrong : Theme.capsuleBorder
+                                                            opacity: canDown ? 1.0 : 0.30
+                                                            scale: canDown && downArea.pressed ? 0.90 : 1.0
+                                                            Behavior on color { ColorAnimation { duration: 100 } }
+                                                            Behavior on border.color { ColorAnimation { duration: 100 } }
+                                                            Behavior on scale { NumberAnimation { duration: 85; easing.type: Easing.OutCubic } }
+
+                                                            IconGlyph {
+                                                                anchors.centerIn: parent
+                                                                name: "chevron-down"
+                                                                width: 14
+                                                                height: 14
+                                                                strokeWidth: 2.0
+                                                                color: moveDownBtn.canDown && downArea.containsMouse ? Theme.ink : Theme.inkSoft
+                                                                Behavior on color { ColorAnimation { duration: 100 } }
+                                                            }
+
+                                                            MouseArea {
+                                                                id: downArea
+                                                                anchors.fill: parent
+                                                                enabled: moveDownBtn.canDown
+                                                                hoverEnabled: true
+                                                                cursorShape: moveDownBtn.canDown ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                                                onClicked: lyricsMgr.moveProvider(index, index + 1)
+                                                            }
                                                         }
                                                     }
                                                 }

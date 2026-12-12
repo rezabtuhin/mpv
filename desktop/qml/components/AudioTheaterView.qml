@@ -450,25 +450,50 @@ Item {
                     Layout.fillWidth: true
                 }
 
-                // Shuffle toggle pill
+                // Shuffle toggle button (distinct Off / On states matching Audio Theater HUD)
                 Rectangle {
-                    Layout.preferredWidth: 32
-                    Layout.preferredHeight: 32
-                    radius: 16
+                    id: qShufBtn
+                    Layout.preferredWidth: 38
+                    Layout.preferredHeight: 38
+                    radius: 10
                     color: mpv.shuffled
-                        ? Qt.rgba(root.animAccent.r, root.animAccent.g, root.animAccent.b, 0.28)
-                        : (qShufArea.containsMouse ? "#22FFFFFF" : "transparent")
-                    border.width: mpv.shuffled ? 1 : 0
-                    border.color: root.animAccent
-                    Behavior on color { ColorAnimation { duration: 120 } }
+                        ? Qt.rgba(root.animAccent.r, root.animAccent.g, root.animAccent.b,
+                                  qShufArea.pressed ? 0.34 : (qShufArea.containsMouse ? 0.28 : 0.22))
+                        : (qShufArea.pressed ? "#2EFFFFFF" : (qShufArea.containsMouse ? "#20FFFFFF" : "transparent"))
+                    scale: qShufArea.pressed ? 0.90 : (qShufArea.containsMouse ? 1.05 : 1.0)
+                    Behavior on color { ColorAnimation { duration: 130 } }
+                    Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
 
                     IconGlyph {
-                        anchors.centerIn: parent
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: mpv.shuffled ? -2 : 0
                         name: "shuffle"
-                        width: 15
-                        height: 15
-                        color: mpv.shuffled ? "#FFFFFF" : "#CCFFFFFF"
+                        width: 20
+                        height: 20
+                        strokeWidth: 1.9
+                        color: mpv.shuffled
+                            ? root.animAccent
+                            : (qShufArea.containsMouse ? "#F2FFFFFF" : "#A6FFFFFF")
+                        Behavior on color { ColorAnimation { duration: 130 } }
+                        Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                     }
+
+                    // Subtle active dot beneath Shuffle icon
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 4
+                        width: 4
+                        height: 4
+                        radius: 2
+                        color: root.animAccent
+                        opacity: mpv.shuffled ? 1.0 : 0.0
+                        scale: mpv.shuffled ? 1.0 : 0.2
+                        Behavior on opacity { NumberAnimation { duration: 150 } }
+                        Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
+                    }
+
                     MouseArea {
                         id: qShufArea
                         anchors.fill: parent
@@ -478,37 +503,59 @@ Item {
                     }
                 }
 
-                // Repeat toggle pill
+                // Repeat 3-state button (Off -> Repeat All -> Repeat One)
                 Rectangle {
-                    Layout.preferredWidth: 32
-                    Layout.preferredHeight: 32
-                    radius: 16
-                    color: mpv.loopMode !== "off"
-                        ? Qt.rgba(root.animAccent.r, root.animAccent.g, root.animAccent.b, 0.28)
-                        : (qRepArea.containsMouse ? "#22FFFFFF" : "transparent")
-                    border.width: mpv.loopMode !== "off" ? 1 : 0
-                    border.color: root.animAccent
-                    Behavior on color { ColorAnimation { duration: 120 } }
+                    id: qRepBtn
+                    readonly property bool isAll: mpv.loopMode === "all"
+                    readonly property bool isOne: mpv.loopMode === "one"
+                    readonly property color onAnimAccent: (0.299 * root.animAccent.r + 0.587 * root.animAccent.g + 0.114 * root.animAccent.b) > 0.62
+                        ? "#111318" : "#FFFFFF"
+
+                    Layout.preferredWidth: 38
+                    Layout.preferredHeight: 38
+                    radius: 10
+                    color: isOne
+                        ? (qRepArea.pressed ? Qt.darker(root.animAccent, 1.12) : (qRepArea.containsMouse ? Qt.lighter(root.animAccent, 1.08) : root.animAccent))
+                        : (isAll
+                            ? Qt.rgba(root.animAccent.r, root.animAccent.g, root.animAccent.b,
+                                      qRepArea.pressed ? 0.34 : (qRepArea.containsMouse ? 0.28 : 0.22))
+                            : (qRepArea.pressed ? "#2EFFFFFF" : (qRepArea.containsMouse ? "#20FFFFFF" : "transparent")))
+                    scale: qRepArea.pressed ? 0.90 : (qRepArea.containsMouse ? 1.05 : 1.0)
+                    Behavior on color { ColorAnimation { duration: 140 } }
+                    Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
 
                     IconGlyph {
-                        anchors.centerIn: parent
-                        name: "repeat"
-                        width: 15
-                        height: 15
-                        color: mpv.loopMode !== "off" ? "#FFFFFF" : "#CCFFFFFF"
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: qRepBtn.isAll ? -2 : 0
+                        name: qRepBtn.isOne ? "repeat-one" : "repeat"
+                        width: 20
+                        height: 20
+                        strokeWidth: qRepBtn.isOne ? 2.0 : 1.9
+                        color: qRepBtn.isOne
+                            ? qRepBtn.onAnimAccent
+                            : (qRepBtn.isAll
+                                ? root.animAccent
+                                : (qRepArea.containsMouse ? "#F2FFFFFF" : "#A6FFFFFF"))
+                        Behavior on color { ColorAnimation { duration: 130 } }
+                        Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                     }
-                    Text {
-                        visible: mpv.loopMode === "one"
-                        anchors.right: parent.right
+
+                    // Active dot shown for Repeat All (Repeat One uses solid accent fill + integrated "1" glyph)
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom
-                        anchors.rightMargin: 4
-                        anchors.bottomMargin: 2
-                        text: "1"
-                        color: "#FFFFFF"
-                        font.family: Theme.fontBody
-                        font.pixelSize: 9
-                        font.weight: Font.Bold
+                        anchors.bottomMargin: 4
+                        width: 4
+                        height: 4
+                        radius: 2
+                        color: root.animAccent
+                        opacity: qRepBtn.isAll ? 1.0 : 0.0
+                        scale: qRepBtn.isAll ? 1.0 : 0.2
+                        Behavior on opacity { NumberAnimation { duration: 150 } }
+                        Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
                     }
+
                     MouseArea {
                         id: qRepArea
                         anchors.fill: parent

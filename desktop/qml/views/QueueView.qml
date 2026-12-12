@@ -46,7 +46,7 @@ SmoothScrollView {
                         onClicked: mpv.toggleShuffle()
                     }
                     QueueBtn {
-                        iconName: "repeat"
+                        iconName: mpv.loopMode === "one" ? "repeat-one" : "repeat"
                         label: "Repeat: " + mpv.loopMode
                         active: mpv.loopMode !== "off"
                         onClicked: mpv.cycleLoopMode()
@@ -76,7 +76,7 @@ SmoothScrollView {
                     onClicked: mpv.toggleShuffle()
                 }
                 QueueBtn {
-                    iconName: "repeat"
+                    iconName: mpv.loopMode === "one" ? "repeat-one" : "repeat"
                     label: "Repeat: " + mpv.loopMode
                     active: mpv.loopMode !== "off"
                     onClicked: mpv.cycleLoopMode()
