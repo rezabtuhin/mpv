@@ -29,11 +29,30 @@ Item {
     signal setAudioRightPane(string pane)
 
     property bool hudVisible: true
-    readonly property bool shouldStayVisible: root.isAudioMode || mpv.paused || drawerOpen || scrubArea.containsMouse || scrubArea.pressed || bottomBarHover.hovered || topBarHover.hovered
+    property bool speedPopoverOpen: false
+    property real speedPopoverProgress: speedPopoverOpen ? 1.0 : 0.0
+    Behavior on speedPopoverProgress { NumberAnimation { duration: 165; easing.type: Easing.OutCubic } }
+
+    property color audioPopoverBase: Qt.darker(mediaLib.palettePrimary, 2.35)
+    Behavior on audioPopoverBase { ColorAnimation { duration: 650; easing.type: Easing.InOutCubic } }
+
+    readonly property bool shouldStayVisible: root.isAudioMode || mpv.paused || drawerOpen || speedPopoverOpen || scrubArea.containsMouse || scrubArea.pressed || bottomBarHover.hovered || topBarHover.hovered || speedPopoverHover.hovered
 
     onIsAudioModeChanged: {
         if (isAudioMode) {
             hudVisible = true
+        }
+    }
+
+    onVisibleChanged: {
+        if (!visible) {
+            speedPopoverOpen = false
+        }
+    }
+
+    onDrawerOpenChanged: {
+        if (drawerOpen) {
+            speedPopoverOpen = false
         }
     }
 
@@ -93,6 +112,11 @@ Item {
                 if (!root.isAudioMode) {
                     root.openDrawer("video")
                 }
+                return
+            }
+            if (root.speedPopoverOpen) {
+                singleClickPauseTimer.stop()
+                root.speedPopoverOpen = false
                 return
             }
             if (root.drawerOpen) {
@@ -680,6 +704,7 @@ Item {
 
             // Transport & Feature Buttons Row
             RowLayout {
+                id: bottomControlsRow
                 Layout.fillWidth: true
                 spacing: 8
 
@@ -890,6 +915,7 @@ Item {
                     Text {
                         visible: mpv.audioBitrateText.length > 0
                         anchors.verticalCenter: parent.verticalCenter
+                        width: Math.max(82, implicitWidth)
                         text: mpv.audioBitrateText
                         color: "#EBFFFFFF"
                         font.family: Theme.fontMono
@@ -911,15 +937,18 @@ Item {
                     onClicked: mpv.takeScreenshot(true)
                 }
 
-                // Speed Pill (matched 42x42 box, padding & motion with Queue / Fullscreen buttons)
+                // Speed Pill (fixed width so HUD controls never shake as digits change from 1x -> 1.25x -> 2.75x)
                 Rectangle {
-                    Layout.preferredWidth: Math.max(42, speedLbl.implicitWidth + 18)
+                    id: speedBtn
+                    Layout.preferredWidth: 58
+                    Layout.minimumWidth: 58
+                    Layout.maximumWidth: 58
                     Layout.preferredHeight: 42
                     radius: Theme.radiusControl
-                    color: (root.drawerOpen && root.activeDrawerTab === "speed")
+                    color: root.speedPopoverOpen
                         ? Qt.rgba(root.seekAccent.r, root.seekAccent.g, root.seekAccent.b, 0.24)
                         : (speedArea.containsMouse ? "#26FFFFFF" : "transparent")
-                    border.width: mpv.speed !== 1.0 ? 1 : 0
+                    border.width: (!root.speedPopoverOpen && Math.abs(mpv.speed - 1.0) >= 0.01) ? 1 : 0
                     border.color: root.seekAccent
                     scale: speedArea.pressed ? 0.90 : (speedArea.containsMouse ? 1.06 : 1.0)
                     Behavior on color { ColorAnimation { duration: 110 } }
@@ -929,17 +958,22 @@ Item {
                         id: speedLbl
                         anchors.centerIn: parent
                         text: Number(mpv.speed).toFixed(mpv.speed % 1 === 0 ? 0 : 2).replace(/\.?0+$/, "") + "x"
-                        color: (root.drawerOpen && root.activeDrawerTab === "speed") ? root.seekAccent : "#FFFFFF"
+                        color: (root.speedPopoverOpen || Math.abs(mpv.speed - 1.0) >= 0.01) ? root.seekAccent : "#FFFFFF"
                         font.family: Theme.fontBody
-                        font.pixelSize: 16
+                        font.pixelSize: 15
                         font.weight: Font.DemiBold
+                        Behavior on color { ColorAnimation { duration: 110 } }
                     }
                     MouseArea {
                         id: speedArea
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.openDrawer("speed")
+                        onClicked: {
+                            if (root.drawerOpen) root.closeDrawer()
+                            root.speedPopoverOpen = !root.speedPopoverOpen
+                            root.wakeHud()
+                        }
                     }
                 }
 
@@ -998,6 +1032,407 @@ Item {
                     iconName: targetWindow && targetWindow.visibility === Window.FullScreen ? "exit-fullscreen" : "fullscreen"
                     iconSize: 22
                     onClicked: root.toggleFullscreen()
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // NON-MODAL FLOATING SPEED & AUDIO SYNC POPOVER (Video & Audio Theater)
+    // =========================================================================
+    Item {
+        id: speedPopover
+        z: 18
+        visible: root.speedPopoverProgress > 0.005
+        width: 306
+        height: speedPopCol.implicitHeight + 36
+
+        readonly property real availableRight: root.drawerOpen ? (root.width - 356) : root.width
+        readonly property real anchorCenterX: 24 + speedBtn.x + speedBtn.width / 2
+        x: Math.max(20, Math.min(availableRight - width - 20, anchorCenterX - width / 2))
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: root.isAudioMode ? 126 : 108
+
+        opacity: root.speedPopoverProgress
+        transformOrigin: Item.Bottom
+        scale: 0.93 + 0.07 * root.speedPopoverProgress
+        transform: Translate { y: (1.0 - root.speedPopoverProgress) * 10 }
+
+        HoverHandler { id: speedPopoverHover }
+
+        // Deep diffused glass elevation shadow
+        MultiEffect {
+            anchors.fill: speedShadowSource
+            source: speedShadowSource
+            shadowEnabled: true
+            shadowColor: "#CC000000"
+            shadowBlur: 0.90
+            shadowHorizontalOffset: 0
+            shadowVerticalOffset: 12
+            shadowOpacity: 0.78
+        }
+
+        Rectangle {
+            id: speedShadowSource
+            anchors.fill: parent
+            radius: 18
+            color: "#EB18191D"
+            visible: false
+            layer.enabled: true
+        }
+
+        // Frosted liquid glass surface (harmonizes with adaptive Audio Theater & Video Theater)
+        Rectangle {
+            anchors.fill: parent
+            radius: 18
+            color: root.isAudioMode
+                ? Qt.rgba(root.audioPopoverBase.r, root.audioPopoverBase.g, root.audioPopoverBase.b, 0.90)
+                : "#EB17181C"
+            border.width: 1
+            border.color: "#32FFFFFF"
+            Behavior on color { ColorAnimation { duration: 400 } }
+
+            // Subtle top glass specular highlight
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.leftMargin: 18
+                anchors.rightMargin: 18
+                anchors.topMargin: 1
+                height: 1
+                color: "#2CFFFFFF"
+            }
+
+            // Swallow clicks/wheel on popover body so video doesn't pause or change volume behind it
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onWheel: (wheel) => { wheel.accepted = true }
+            }
+
+            ColumnLayout {
+                id: speedPopCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 18
+                spacing: 14
+
+                // Header: Title + Live mono speed badge + Always-visible Reset to 1x button
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    IconGlyph {
+                        name: "speed"
+                        width: 15
+                        height: 15
+                        strokeWidth: 1.9
+                        color: root.seekAccent
+                    }
+
+                    Text {
+                        text: "Playback speed"
+                        color: "#F5FFFFFF"
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                        Layout.fillWidth: true
+                    }
+
+                    Text {
+                        Layout.preferredWidth: 46
+                        horizontalAlignment: Text.AlignRight
+                        text: Number(mpv.speed).toFixed(2) + "x"
+                        color: Math.abs(mpv.speed - 1.0) >= 0.01 ? root.seekAccent : "#FFFFFF"
+                        font.family: Theme.fontMono
+                        font.pixelSize: 13
+                        font.weight: Font.Bold
+                        Behavior on color { ColorAnimation { duration: 120 } }
+                    }
+
+                    Rectangle {
+                        id: spResetBtn
+                        readonly property bool isModified: Math.abs(mpv.speed - 1.0) >= 0.01
+                        Layout.preferredWidth: spResetRow.implicitWidth + 14
+                        Layout.preferredHeight: 24
+                        radius: 12
+                        color: isModified
+                            ? (spResetArea.pressed
+                                ? Qt.rgba(root.seekAccent.r, root.seekAccent.g, root.seekAccent.b, 0.36)
+                                : (spResetArea.containsMouse
+                                    ? Qt.rgba(root.seekAccent.r, root.seekAccent.g, root.seekAccent.b, 0.28)
+                                    : Qt.rgba(root.seekAccent.r, root.seekAccent.g, root.seekAccent.b, 0.18)))
+                            : "#10FFFFFF"
+                        border.width: 1
+                        border.color: isModified
+                            ? Qt.rgba(root.seekAccent.r, root.seekAccent.g, root.seekAccent.b, 0.55)
+                            : "#1CFFFFFF"
+                        opacity: isModified ? 1.0 : 0.45
+                        scale: isModified && spResetArea.pressed ? 0.92 : 1.0
+                        Behavior on color { ColorAnimation { duration: 120 } }
+                        Behavior on border.color { ColorAnimation { duration: 120 } }
+                        Behavior on opacity { NumberAnimation { duration: 140 } }
+                        Behavior on scale { NumberAnimation { duration: 85; easing.type: Easing.OutCubic } }
+
+                        Row {
+                            id: spResetRow
+                            anchors.centerIn: parent
+                            spacing: 4
+
+                            IconGlyph {
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: "rotate"
+                                width: 11
+                                height: 11
+                                strokeWidth: 2.0
+                                color: spResetBtn.isModified ? root.seekAccent : "#CCFFFFFF"
+                                Behavior on color { ColorAnimation { duration: 120 } }
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Reset"
+                                color: spResetBtn.isModified ? "#FFFFFF" : "#CCFFFFFF"
+                                font.family: Theme.fontBody
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                            }
+                        }
+
+                        MouseArea {
+                            id: spResetArea
+                            anchors.fill: parent
+                            enabled: spResetBtn.isModified
+                            hoverEnabled: true
+                            cursorShape: spResetBtn.isModified ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: {
+                                mpv.setSpeed(1.0)
+                                root.wakeHud()
+                            }
+                        }
+                    }
+                }
+
+                // Continuous Tactile Speed Slider (0.25x – 3.00x, 0.05x steps, wheel support, magnetic 1.0x snap)
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Item {
+                        id: speedSliderTrackWrap
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 26
+
+                        readonly property real minSpeed: 0.25
+                        readonly property real maxSpeed: 3.0
+                        readonly property real normVal: Math.max(0.0, Math.min(1.0, (mpv.speed - minSpeed) / (maxSpeed - minSpeed)))
+                        readonly property real normalNotchFrac: (1.0 - minSpeed) / (maxSpeed - minSpeed)
+
+                        // Background track
+                        Rectangle {
+                            id: spTrackBg
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            height: 6
+                            radius: 3
+                            color: "#26FFFFFF"
+
+                            // Active filled track
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.top: parent.top
+                                anchors.bottom: parent.bottom
+                                width: Math.max(height, parent.width * speedSliderTrackWrap.normVal)
+                                radius: 3
+                                color: root.seekAccent
+                            }
+                        }
+
+                        // Subtle 1.0x home reference notch
+                        Rectangle {
+                            width: 2
+                            height: 12
+                            radius: 1
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: Math.round(parent.width * speedSliderTrackWrap.normalNotchFrac - width / 2)
+                            color: Math.abs(mpv.speed - 1.0) < 0.01 ? "#FFFFFF" : "#66FFFFFF"
+                            opacity: 0.85
+                        }
+
+                        // Tactile macOS circular thumb
+                        Rectangle {
+                            id: spThumb
+                            width: 18
+                            height: 18
+                            radius: 9
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: Math.max(0, Math.min(parent.width - width,
+                                speedSliderTrackWrap.normVal * parent.width - width / 2))
+                            color: "#FFFFFF"
+                            border.width: (spSliderArea.containsMouse || spSliderArea.pressed) ? 2 : 1
+                            border.color: (spSliderArea.containsMouse || spSliderArea.pressed) ? root.seekAccent : "#40000000"
+                            scale: spSliderArea.pressed ? 1.15 : (spSliderArea.containsMouse ? 1.06 : 1.0)
+                            Behavior on scale { NumberAnimation { duration: 95; easing.type: Easing.OutCubic } }
+                            Behavior on border.color { ColorAnimation { duration: 110 } }
+                        }
+
+                        MouseArea {
+                            id: spSliderArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+
+                            function applyX(mx, magnetic) {
+                                var frac = Math.max(0.0, Math.min(1.0, mx / Math.max(1, width)))
+                                var raw = speedSliderTrackWrap.minSpeed + frac * (speedSliderTrackWrap.maxSpeed - speedSliderTrackWrap.minSpeed)
+                                var stepped = Math.round(raw * 20.0) / 20.0
+                                if (magnetic && Math.abs(stepped - 1.0) <= 0.05) {
+                                    stepped = 1.0
+                                }
+                                mpv.setSpeed(Math.max(speedSliderTrackWrap.minSpeed, Math.min(speedSliderTrackWrap.maxSpeed, stepped)))
+                                root.wakeHud()
+                            }
+
+                            onPressed: (mouse) => applyX(mouse.x, false)
+                            onPositionChanged: (mouse) => { if (pressed) applyX(mouse.x, true) }
+                            onDoubleClicked: mpv.setSpeed(1.0)
+                            onWheel: (wheel) => {
+                                wheel.accepted = true
+                                var delta = wheel.angleDelta.y > 0 ? 0.05 : -0.05
+                                var next = Math.round((mpv.speed + delta) * 20.0) / 20.0
+                                mpv.setSpeed(Math.max(speedSliderTrackWrap.minSpeed, Math.min(speedSliderTrackWrap.maxSpeed, next)))
+                                root.wakeHud()
+                            }
+                        }
+                    }
+
+                    // Subtle clickable scale markers (0.25x, 1x, 2x, 3x) aligned with exact slider geometry
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 16
+
+                        Repeater {
+                            model: [
+                                { val: 0.25, label: "0.25x", frac: 0.0,   align: 0 },
+                                { val: 1.0,  label: "1x",    frac: 0.273, align: 1 },
+                                { val: 2.0,  label: "2x",    frac: 0.636, align: 1 },
+                                { val: 3.0,  label: "3x",    frac: 1.0,   align: 2 }
+                            ]
+                            delegate: Text {
+                                readonly property bool isNear: Math.abs(mpv.speed - modelData.val) < 0.03
+                                text: modelData.label
+                                color: isNear ? root.seekAccent : (tickArea.containsMouse ? "#F0FFFFFF" : "#80FFFFFF")
+                                font.family: Theme.fontMono
+                                font.pixelSize: 11
+                                font.weight: isNear ? Font.DemiBold : Font.Normal
+                                x: modelData.align === 0
+                                    ? 0
+                                    : (modelData.align === 2
+                                        ? (parent.width - width)
+                                        : Math.round(parent.width * modelData.frac - width / 2))
+                                Behavior on color { ColorAnimation { duration: 100 } }
+
+                                MouseArea {
+                                    id: tickArea
+                                    anchors.fill: parent
+                                    anchors.margins: -4
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        mpv.setSpeed(modelData.val)
+                                        root.wakeHud()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Hairline divider
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: "#1AFFFFFF"
+                }
+
+                // Compact Audio Sync row (Audio delay stepper)
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Text {
+                        text: "Audio delay"
+                        color: "#D6FFFFFF"
+                        font.family: Theme.fontBody
+                        font.pixelSize: 13
+                        font.weight: Font.Medium
+                        Layout.fillWidth: true
+                    }
+
+                    Row {
+                        spacing: 6
+
+                        Rectangle {
+                            width: 26; height: 26; radius: 13
+                            color: adMinArea.pressed ? "#30FFFFFF" : (adMinArea.containsMouse ? "#22FFFFFF" : "#12FFFFFF")
+                            border.width: 1
+                            border.color: "#22FFFFFF"
+                            scale: adMinArea.pressed ? 0.90 : 1.0
+                            Behavior on color { ColorAnimation { duration: 100 } }
+                            Behavior on scale { NumberAnimation { duration: 85 } }
+                            Text { anchors.centerIn: parent; text: "−"; color: "#FFFFFF"; font.pixelSize: 14; font.weight: Font.Bold }
+                            MouseArea {
+                                id: adMinArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: mpv.setAudioDelay(mpv.audioDelay - 0.1)
+                            }
+                        }
+
+                        Rectangle {
+                            readonly property bool modified: Math.abs(mpv.audioDelay) >= 0.05
+                            width: 54; height: 26; radius: 13
+                            color: modified && adValArea.containsMouse ? "#22FFFFFF" : "transparent"
+                            Text {
+                                anchors.centerIn: parent
+                                text: (mpv.audioDelay >= 0 ? "+" : "") + mpv.audioDelay.toFixed(1) + "s"
+                                color: parent.modified ? root.seekAccent : "#EBFFFFFF"
+                                font.family: Theme.fontMono
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                            }
+                            MouseArea {
+                                id: adValArea
+                                anchors.fill: parent
+                                enabled: parent.modified
+                                hoverEnabled: true
+                                cursorShape: parent.modified ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: mpv.setAudioDelay(0.0)
+                            }
+                        }
+
+                        Rectangle {
+                            width: 26; height: 26; radius: 13
+                            color: adPlusArea.pressed ? "#30FFFFFF" : (adPlusArea.containsMouse ? "#22FFFFFF" : "#12FFFFFF")
+                            border.width: 1
+                            border.color: "#22FFFFFF"
+                            scale: adPlusArea.pressed ? 0.90 : 1.0
+                            Behavior on color { ColorAnimation { duration: 100 } }
+                            Behavior on scale { NumberAnimation { duration: 85 } }
+                            Text { anchors.centerIn: parent; text: "+"; color: "#FFFFFF"; font.pixelSize: 14; font.weight: Font.Bold }
+                            MouseArea {
+                                id: adPlusArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: mpv.setAudioDelay(mpv.audioDelay + 0.1)
+                            }
+                        }
+                    }
                 }
             }
         }

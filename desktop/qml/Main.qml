@@ -742,6 +742,7 @@ Window {
         function onEscapeRequested() {
             if (commandPalette.opened) commandPalette.close()
             else if (settingsModal.opened) settingsModal.handleEscape()
+            else if (playerHud.speedPopoverOpen) playerHud.speedPopoverOpen = false
             else if (appWindow.drawerOpen) appWindow.drawerOpen = false
             else if (windowHelper.isFullscreen(appWindow)) appWindow.exitFullscreen()
             else if (appWindow.theaterMode) appWindow.leaveTheater()

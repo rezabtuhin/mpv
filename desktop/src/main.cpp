@@ -18,6 +18,7 @@
 #ifdef MPV_HAS_MPRIS
 #include "MprisController.h"
 #endif
+#include "ScreenInhibitor.h"
 #include "ThumbnailProvider.h"
 #include "WindowHelper.h"
 
@@ -56,6 +57,7 @@ int main(int argc, char *argv[])
     MprisController mpris(&mpv, &library);
     mpris.setEnabled(settings.mediaControls());
 #endif
+    ScreenInhibitor screenInhibitor(&mpv);
     WindowHelper windowHelper;
 
     mpv.setResumeEnabled(settings.resumePlayback());
@@ -81,6 +83,7 @@ int main(int argc, char *argv[])
         settings.saveAudioState(mpv.volume(), mpv.muted());
     });
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &settings, [&]() {
+        screenInhibitor.releaseNow();
         mpv.flushPlaybackState();
         settings.saveAudioState(mpv.volume(), mpv.muted());
         settings.sync();
@@ -126,6 +129,7 @@ int main(int argc, char *argv[])
     if (!engine.rootObjects().isEmpty()) {
         if (auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().first())) {
             windowHelper.attachWindow(win, &mpv);
+            screenInhibitor.attachWindow(win);
 #ifdef MPV_HAS_MPRIS
             mpris.attachWindow(win, &windowHelper);
 #endif

@@ -98,6 +98,8 @@ qt_add_executable(mpv-desktop
     src/ThumbnailProvider.cpp
     src/AppSettings.h
     src/AppSettings.cpp
+    src/ScreenInhibitor.h
+    src/ScreenInhibitor.cpp
     src/WindowHelper.h
 )
 
@@ -162,7 +164,7 @@ if(UNIX AND NOT APPLE AND Qt6DBus_FOUND)
         src/MprisController.cpp
     )
     target_link_libraries(mpv-desktop PRIVATE Qt6::DBus)
-    target_compile_definitions(mpv-desktop PRIVATE MPV_HAS_MPRIS=1)
+    target_compile_definitions(mpv-desktop PRIVATE MPV_HAS_MPRIS=1 MPV_HAS_DBUS_INHIBIT=1)
 endif()
 
 if(UNIX AND NOT APPLE AND KF6WindowSystem_FOUND)

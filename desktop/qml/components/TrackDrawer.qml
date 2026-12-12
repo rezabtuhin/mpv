@@ -6,7 +6,7 @@ Rectangle {
     id: root
     property string activeTab: "tracks"
     property bool isAudioMode: mpv.hasMedia && !mpv.hasVideo
-    readonly property string effectiveTab: isAudioMode ? "speed" : activeTab
+    readonly property string effectiveTab: activeTab === "speed" ? "tracks" : activeTab
     signal tabSelected(string tab)
     signal closeRequested()
     signal loadSubtitleClicked()
@@ -40,7 +40,6 @@ Rectangle {
                 text: {
                     switch (root.effectiveTab) {
                     case "tracks": return "Audio & Subtitles"
-                    case "speed": return "Speed & Sync"
                     case "chapters": return "Chapters"
                     case "queue": return "Up next"
                     case "video": return "Picture & Info"
@@ -70,7 +69,7 @@ Rectangle {
             }
         }
 
-        // Compact macOS capsule tab bar (Video mode only; Audio mode opens Speed & Sync cleanly without video tabs)
+        // Compact macOS capsule tab bar (Video mode drawer)
         RowLayout {
             visible: !root.isAudioMode
             Layout.fillWidth: true
@@ -79,7 +78,6 @@ Rectangle {
             Repeater {
                 model: [
                     { id: "tracks", label: "Tracks" },
-                    { id: "speed", label: "Speed" },
                     { id: "chapters", label: "Chapters" },
                     { id: "queue", label: "Queue" },
                     { id: "video", label: "Picture" }
@@ -230,82 +228,7 @@ Rectangle {
                     }
                 }
 
-                // === TAB 2: SPEED & SYNC ===
-                ColumnLayout {
-                    visible: root.effectiveTab === "speed"
-                    Layout.fillWidth: true
-                    spacing: 12
-
-                    SectionLabel { text: "Playback speed" }
-
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: 4
-                        rowSpacing: 8
-                        columnSpacing: 8
-
-                        Repeater {
-                            model: [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0]
-                            delegate: Rectangle {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 36
-                                radius: Theme.radiusControl
-                                color: Math.abs(mpv.speed - modelData) < 0.01
-                                    ? Theme.accent
-                                    : (spArea.containsMouse ? Theme.panelHover : Theme.panel)
-                                border.width: 1
-                                border.color: Math.abs(mpv.speed - modelData) < 0.01 ? Theme.accent : Theme.hairline
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: modelData + "x"
-                                    color: Math.abs(mpv.speed - modelData) < 0.01 ? Theme.onAccent : Theme.ink
-                                    font.family: Theme.fontBody
-                                    font.pixelSize: 13
-                                    font.weight: Font.Medium
-                                }
-                                MouseArea {
-                                    id: spArea
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: mpv.setSpeed(modelData)
-                                }
-                            }
-                        }
-                    }
-
-                    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.hairline; Layout.topMargin: 4 }
-                    SectionLabel { text: "Audio sync" }
-                    StepperRow {
-                        label: "Audio delay"
-                        valueText: (mpv.audioDelay >= 0 ? "+" : "") + mpv.audioDelay.toFixed(1) + "s"
-                        onMinus: mpv.setAudioDelay(mpv.audioDelay - 0.1)
-                        onPlus: mpv.setAudioDelay(mpv.audioDelay + 0.1)
-                        onReset: mpv.setAudioDelay(0.0)
-                    }
-
-                    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.hairline; Layout.topMargin: 4 }
-                    SectionLabel { text: "Looping" }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-                        ActionPill {
-                            Layout.fillWidth: true
-                            label: "Repeat: " + mpv.loopMode
-                            active: mpv.loopMode !== "off"
-                            onClicked: mpv.cycleLoopMode()
-                        }
-                        ActionPill {
-                            Layout.fillWidth: true
-                            label: mpv.abLoopA >= 0 ? (mpv.abLoopB >= 0 ? "Clear A-B" : "Set B point") : "Set A-B loop"
-                            active: mpv.abLoopA >= 0
-                            onClicked: mpv.toggleAbLoop()
-                        }
-                    }
-                }
-
-                // === TAB 3: CHAPTERS ===
+                // === TAB 2: CHAPTERS ===
                 ColumnLayout {
                     visible: root.effectiveTab === "chapters"
                     Layout.fillWidth: true
