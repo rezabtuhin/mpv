@@ -62,6 +62,34 @@ SmoothScrollView {
         }
     }
 
+    function prefetchArtistPortraits() {
+        const list = mediaLib.musicArtists
+        if (!list || list.length === 0) return
+        var names = []
+        for (var i = 0; i < list.length; ++i) {
+            if (list[i] && list[i].artist) names.push(list[i].artist)
+        }
+        if (names.length > 0) mediaVisuals.prefetchArtistAvatars(names)
+    }
+
+    onSubTabChanged: {
+        if (subTab === "artists") prefetchArtistPortraits()
+    }
+
+    Connections {
+        target: mediaLib
+        function onLibraryChanged() {
+            if (root.subTab === "artists") root.prefetchArtistPortraits()
+        }
+    }
+
+    Timer {
+        interval: 450
+        running: true
+        repeat: false
+        onTriggered: root.prefetchArtistPortraits()
+    }
+
     ParallelAnimation {
         id: musicTabAnim
         NumberAnimation {
@@ -472,9 +500,14 @@ SmoothScrollView {
                                 Image {
                                     id: artistImg
                                     anchors.fill: parent
-                                    source: modelData.thumbUrl
+                                    source: mediaVisuals.artistRevision >= 0
+                                        ? mediaVisuals.artistAvatarUrl(modelData.artist, modelData.thumbUrl)
+                                        : modelData.thumbUrl
                                     fillMode: Image.PreserveAspectCrop
+                                    verticalAlignment: (sourceSize.width > 0 && sourceSize.height > sourceSize.width * 1.15)
+                                        ? Image.AlignTop : Image.AlignVCenter
                                     asynchronous: true
+                                    cache: true
                                     smooth: true
                                     mipmap: true
                                 }
@@ -487,6 +520,15 @@ SmoothScrollView {
                                     width: 21; height: 21
                                     color: Theme.muted
                                 }
+                            }
+
+                            // Crisp frosted circular glass rim around real artist portrait
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 25
+                                color: "transparent"
+                                border.width: 1
+                                border.color: Theme.isDark ? "#28FFFFFF" : "#CCFFFFFF"
                             }
                         }
 

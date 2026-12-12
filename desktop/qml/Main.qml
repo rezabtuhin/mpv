@@ -441,6 +441,7 @@ Window {
                     }
 
                     HomeView {
+                        isActiveView: appWindow.currentSection === "home" && !appWindow.theaterMode
                         onPlayMedia: (p, pos) => appWindow.playMediaFile(p, pos, true)
                         onEnqueueMedia: (p) => mpv.openFile(p, true, 0)
                         onOpenFileRequested: openFileDialog.open()

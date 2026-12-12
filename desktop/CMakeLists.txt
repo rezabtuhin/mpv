@@ -84,12 +84,16 @@ qt_add_executable(mpv-desktop
     src/MpvController.cpp
     src/MpvVideoItem.h
     src/MpvVideoItem.cpp
+    src/HeroVideoPlayer.h
+    src/HeroVideoPlayer.cpp
     src/AudioWaveformItem.h
     src/AudioWaveformItem.cpp
     src/LyricsManager.h
     src/LyricsManager.cpp
     src/MediaLibrary.h
     src/MediaLibrary.cpp
+    src/MediaVisualsManager.h
+    src/MediaVisualsManager.cpp
     src/ThumbnailProvider.h
     src/ThumbnailProvider.cpp
     src/AppSettings.h
@@ -111,6 +115,7 @@ qt_add_qml_module(mpv-desktop
         qml/components/Sidebar.qml
         qml/components/MiniPlayer.qml
         qml/components/MediaCard.qml
+        qml/components/HeroSlideshow.qml
         qml/components/AudioTheaterView.qml
         qml/components/LyricsPanel.qml
         qml/components/PlayerHud.qml

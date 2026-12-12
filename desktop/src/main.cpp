@@ -13,6 +13,7 @@
 #include "AppSettings.h"
 #include "LyricsManager.h"
 #include "MediaLibrary.h"
+#include "MediaVisualsManager.h"
 #include "MpvController.h"
 #ifdef MPV_HAS_MPRIS
 #include "MprisController.h"
@@ -48,6 +49,7 @@ int main(int argc, char *argv[])
 
     AppSettings settings;
     MediaLibrary library;
+    MediaVisualsManager mediaVisuals;
     MpvController mpv(settings.savedVolume(), settings.savedMuted());
     LyricsManager lyricsMgr;
 #ifdef MPV_HAS_MPRIS
@@ -98,6 +100,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("mpv"), &mpv);
     engine.rootContext()->setContextProperty(QStringLiteral("lyricsMgr"), &lyricsMgr);
     engine.rootContext()->setContextProperty(QStringLiteral("mediaLib"), &library);
+    engine.rootContext()->setContextProperty(QStringLiteral("mediaVisuals"), &mediaVisuals);
     engine.rootContext()->setContextProperty(QStringLiteral("appSettings"), &settings);
     engine.rootContext()->setContextProperty(QStringLiteral("windowHelper"), &windowHelper);
 
