@@ -139,6 +139,192 @@ void AppSettings::setAccentColor(const QString &hex)
     }
 }
 
+QString AppSettings::videoViewMode() const
+{
+    const QString v = m_settings.value(QStringLiteral("ui/videoViewMode"), QStringLiteral("grid")).toString().trimmed().toLower();
+    if (v == QStringLiteral("grid") || v == QStringLiteral("list")
+        || v == QStringLiteral("compact") || v == QStringLiteral("details")) {
+        return v;
+    }
+    return QStringLiteral("grid");
+}
+
+void AppSettings::setVideoViewMode(const QString &mode)
+{
+    const QString v = mode.trimmed().toLower();
+    const QString clean = (v == QStringLiteral("list") || v == QStringLiteral("compact") || v == QStringLiteral("details"))
+        ? v : QStringLiteral("grid");
+    if (videoViewMode() != clean) {
+        m_settings.setValue(QStringLiteral("ui/videoViewMode"), clean);
+        m_settings.sync();
+        emit viewModeChanged();
+    }
+}
+
+QString AppSettings::musicViewMode() const
+{
+    const QString v = m_settings.value(QStringLiteral("ui/musicViewMode"), QStringLiteral("details")).toString().trimmed().toLower();
+    if (v == QStringLiteral("grid") || v == QStringLiteral("list")
+        || v == QStringLiteral("compact") || v == QStringLiteral("details")) {
+        return v;
+    }
+    return QStringLiteral("details");
+}
+
+void AppSettings::setMusicViewMode(const QString &mode)
+{
+    const QString v = mode.trimmed().toLower();
+    const QString clean = (v == QStringLiteral("grid") || v == QStringLiteral("list") || v == QStringLiteral("compact"))
+        ? v : QStringLiteral("details");
+    if (musicViewMode() != clean) {
+        m_settings.setValue(QStringLiteral("ui/musicViewMode"), clean);
+        m_settings.sync();
+        emit viewModeChanged();
+    }
+}
+
+QString AppSettings::videosTab() const
+{
+    const QString v = m_settings.value(QStringLiteral("ui/videosTab"), QStringLiteral("folders")).toString().trimmed().toLower();
+    return (v == QStringLiteral("all")) ? v : QStringLiteral("folders");
+}
+
+void AppSettings::setVideosTab(const QString &tab)
+{
+    const QString v = tab.trimmed().toLower();
+    const QString clean = (v == QStringLiteral("all")) ? v : QStringLiteral("folders");
+    if (videosTab() != clean) {
+        m_settings.setValue(QStringLiteral("ui/videosTab"), clean);
+        m_settings.sync();
+        emit viewModeChanged();
+    }
+}
+
+QString AppSettings::musicTab() const
+{
+    const QString v = m_settings.value(QStringLiteral("ui/musicTab"), QStringLiteral("songs")).toString().trimmed().toLower();
+    if (v == QStringLiteral("liked") || v == QStringLiteral("albums") || v == QStringLiteral("artists")) {
+        return v;
+    }
+    return QStringLiteral("songs");
+}
+
+void AppSettings::setMusicTab(const QString &tab)
+{
+    const QString v = tab.trimmed().toLower();
+    const QString clean = (v == QStringLiteral("liked") || v == QStringLiteral("albums") || v == QStringLiteral("artists"))
+        ? v : QStringLiteral("songs");
+    if (musicTab() != clean) {
+        m_settings.setValue(QStringLiteral("ui/musicTab"), clean);
+        m_settings.sync();
+        emit viewModeChanged();
+    }
+}
+
+QString AppSettings::videoSort() const
+{
+    const QString v = m_settings.value(QStringLiteral("ui/videoSort"), QStringLiteral("title")).toString().trimmed().toLower();
+    if (v == QStringLiteral("recent") || v == QStringLiteral("duration")
+        || v == QStringLiteral("size") || v == QStringLiteral("resolution")) {
+        return v;
+    }
+    return QStringLiteral("title");
+}
+
+void AppSettings::setVideoSort(const QString &sort)
+{
+    const QString v = sort.trimmed().toLower();
+    const QString clean = (v == QStringLiteral("recent") || v == QStringLiteral("duration")
+        || v == QStringLiteral("size") || v == QStringLiteral("resolution"))
+        ? v : QStringLiteral("title");
+    if (videoSort() != clean) {
+        m_settings.setValue(QStringLiteral("ui/videoSort"), clean);
+        m_settings.sync();
+        emit viewModeChanged();
+    }
+}
+
+bool AppSettings::videoSortAsc() const
+{
+    return m_settings.value(QStringLiteral("ui/videoSortAsc"), true).toBool();
+}
+
+void AppSettings::setVideoSortAsc(bool asc)
+{
+    if (videoSortAsc() != asc) {
+        m_settings.setValue(QStringLiteral("ui/videoSortAsc"), asc);
+        m_settings.sync();
+        emit viewModeChanged();
+    }
+}
+
+QString AppSettings::musicSort() const
+{
+    const QString v = m_settings.value(QStringLiteral("ui/musicSort"), QStringLiteral("title")).toString().trimmed().toLower();
+    if (v == QStringLiteral("artist") || v == QStringLiteral("album")
+        || v == QStringLiteral("plays") || v == QStringLiteral("duration") || v == QStringLiteral("recent")) {
+        return v;
+    }
+    return QStringLiteral("title");
+}
+
+void AppSettings::setMusicSort(const QString &sort)
+{
+    const QString v = sort.trimmed().toLower();
+    const QString clean = (v == QStringLiteral("artist") || v == QStringLiteral("album")
+        || v == QStringLiteral("plays") || v == QStringLiteral("duration") || v == QStringLiteral("recent"))
+        ? v : QStringLiteral("title");
+    if (musicSort() != clean) {
+        m_settings.setValue(QStringLiteral("ui/musicSort"), clean);
+        m_settings.sync();
+        emit viewModeChanged();
+    }
+}
+
+bool AppSettings::musicSortAsc() const
+{
+    return m_settings.value(QStringLiteral("ui/musicSortAsc"), true).toBool();
+}
+
+void AppSettings::setMusicSortAsc(bool asc)
+{
+    if (musicSortAsc() != asc) {
+        m_settings.setValue(QStringLiteral("ui/musicSortAsc"), asc);
+        m_settings.sync();
+        emit viewModeChanged();
+    }
+}
+
+QString AppSettings::lastFileBrowseDir() const
+{
+    return m_settings.value(QStringLiteral("ui/lastFileBrowseDir"), QString()).toString().trimmed();
+}
+
+void AppSettings::setLastFileBrowseDir(const QString &dir)
+{
+    const QString clean = dir.trimmed();
+    if (lastFileBrowseDir() != clean) {
+        m_settings.setValue(QStringLiteral("ui/lastFileBrowseDir"), clean);
+        m_settings.sync();
+        emit viewModeChanged();
+    }
+}
+
+QString AppSettings::lastFolderBrowseDir() const
+{
+    return m_settings.value(QStringLiteral("ui/lastFolderBrowseDir"), QString()).toString().trimmed();
+}
+
+void AppSettings::setLastFolderBrowseDir(const QString &dir)
+{
+    const QString clean = dir.trimmed();
+    if (lastFolderBrowseDir() != clean) {
+        m_settings.setValue(QStringLiteral("ui/lastFolderBrowseDir"), clean);
+        m_settings.sync();
+        emit viewModeChanged();
+    }
+}
+
 int AppSettings::windowWidth() const { return qBound(820, m_settings.value(QStringLiteral("session/windowWidth"), 1280).toInt(), 7680); }
 int AppSettings::windowHeight() const { return qBound(540, m_settings.value(QStringLiteral("session/windowHeight"), 780).toInt(), 4320); }
 bool AppSettings::windowMaximized() const { return m_settings.value(QStringLiteral("session/windowMaximized"), false).toBool(); }
@@ -193,4 +379,5 @@ void AppSettings::resetDefaults()
     m_settings.clear();
     emit settingsChanged();
     emit themeChanged();
+    emit viewModeChanged();
 }

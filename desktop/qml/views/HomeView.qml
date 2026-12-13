@@ -17,6 +17,7 @@ SmoothScrollView {
     signal openFileRequested()
     signal openUrlRequested()
     signal addFolderRequested(string kind)
+    signal contextMenuRequested(string kind, var item, real winX, real winY, var opts)
 
     readonly property var heroItem: mediaLib.continueWatching.length > 0
         ? mediaLib.continueWatching[0]
@@ -457,6 +458,9 @@ SmoothScrollView {
                         isPlaying: mpv.currentPath === modelData.path && !mpv.paused
                         onClicked: root.playMedia(modelData.path, 0)
                         onQueueClicked: root.enqueueMedia(modelData.path)
+                        onRightClicked: (wx, wy) => root.contextMenuRequested(
+                            modelData.kind === "music" ? "song" : "video",
+                            modelData, wx, wy, { fromRecent: true })
                     }
                 }
             }
@@ -508,6 +512,9 @@ SmoothScrollView {
                         isPlaying: mpv.currentPath === modelData.path && !mpv.paused
                         onClicked: root.playMedia(modelData.path, 0)
                         onQueueClicked: root.enqueueMedia(modelData.path)
+                        onRightClicked: (wx, wy) => root.contextMenuRequested(
+                            modelData.kind === "music" ? "song" : "video",
+                            modelData, wx, wy, { fromRecent: true })
                     }
                 }
             }

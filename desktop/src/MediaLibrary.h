@@ -17,6 +17,7 @@ class MediaLibrary : public QObject {
     Q_PROPERTY(bool scanning READ scanning NOTIFY scanningChanged)
     Q_PROPERTY(QString searchQuery READ searchQuery WRITE setSearchQuery NOTIFY searchQueryChanged)
     Q_PROPERTY(QString videoSort READ videoSort WRITE setVideoSort NOTIFY libraryChanged)
+    Q_PROPERTY(bool videoSortAsc READ videoSortAsc WRITE setVideoSortAsc NOTIFY libraryChanged)
     Q_PROPERTY(QString musicSort READ musicSort WRITE setMusicSort NOTIFY libraryChanged)
     Q_PROPERTY(bool musicSortAsc READ musicSortAsc WRITE setMusicSortAsc NOTIFY libraryChanged)
 
@@ -51,12 +52,17 @@ public:
 
     QString videoSort() const { return m_videoSort; }
     void setVideoSort(const QString &sort);
+    bool videoSortAsc() const { return m_videoSortAsc; }
+    void setVideoSortAsc(bool asc);
+    Q_INVOKABLE void toggleVideoSort(const QString &column);
 
     QString musicSort() const { return m_musicSort; }
     void setMusicSort(const QString &sort);
     bool musicSortAsc() const { return m_musicSortAsc; }
     void setMusicSortAsc(bool asc);
     Q_INVOKABLE void toggleMusicSort(const QString &column);
+    void restoreSortPreferences(const QString &videoSort, bool videoAsc,
+                                const QString &musicSort, bool musicAsc);
 
     QVariantList continueWatching() const { return m_continueWatching; }
     QVariantList recentItems() const { return m_recentItems; }
@@ -95,6 +101,10 @@ public:
     Q_INVOKABLE QVariantMap savedSessionQueue() const;
     Q_INVOKABLE double savedPositionFor(const QString &path) const;
     Q_INVOKABLE void removeFromRecent(const QString &path);
+    Q_INVOKABLE void resetProgress(const QString &path);
+    Q_INVOKABLE QVariantMap deleteMediaFile(const QString &path, bool permanent = false);
+    Q_INVOKABLE void revealInFileManager(const QString &path) const;
+    Q_INVOKABLE void copyTextToClipboard(const QString &text) const;
     Q_INVOKABLE void clearHistory();
 
     Q_INVOKABLE void recordNetworkStream(const QString &url, const QString &title = QString());
@@ -124,6 +134,7 @@ signals:
     void scanningChanged();
     void searchQueryChanged();
     void libraryChanged();
+    void sortChanged();
     void playlistsChanged();
     void networkHistoryChanged();
     void foldersChanged();
@@ -158,6 +169,7 @@ private:
 
     QString m_searchQuery;
     QString m_videoSort = QStringLiteral("title");
+    bool m_videoSortAsc = true;
     QString m_musicSort = QStringLiteral("title");
     bool m_musicSortAsc = true;
 

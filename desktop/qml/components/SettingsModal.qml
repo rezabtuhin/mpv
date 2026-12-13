@@ -185,17 +185,32 @@ Item {
         }
     }
 
-    // Dimmed translucent backdrop (blocks underlying clicks & scroll; click outside closes modal)
+    // Dimmed translucent backdrop (strictly blocks underlying hover, clicks & scroll; left-click outside closes modal)
     Rectangle {
         anchors.fill: parent
         color: Theme.dialogBackdrop
         opacity: root.openProgress
 
+        HoverHandler {
+            blocking: true
+            cursorShape: Qt.ArrowCursor
+        }
+        WheelHandler {
+            orientation: Qt.Vertical | Qt.Horizontal
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: (event) => { event.accepted = true }
+        }
         MouseArea {
             anchors.fill: parent
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+            preventStealing: true
+            cursorShape: Qt.ArrowCursor
             onWheel: (wheel) => { wheel.accepted = true }
-            onClicked: root.close()
+            onClicked: (mouse) => {
+                mouse.accepted = true
+                if (mouse.button === Qt.LeftButton) root.close()
+            }
         }
     }
 
@@ -253,10 +268,20 @@ Item {
                 maskSpreadAtMin: 1.0
             }
 
-            // Swallow clicks/scroll inside modal so they never dismiss or scroll behind
+            // Swallow hover, clicks & scroll inside modal so they never dismiss or interact behind
+            HoverHandler {
+                blocking: true
+            }
+            WheelHandler {
+                orientation: Qt.Vertical | Qt.Horizontal
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel: (event) => { event.accepted = true }
+            }
             MouseArea {
                 anchors.fill: parent
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                hoverEnabled: true
+                acceptedButtons: Qt.AllButtons
+                preventStealing: true
                 onWheel: (wheel) => { wheel.accepted = true }
                 onPressed: {
                     if (searchInput.activeFocus) searchInput.focus = false

@@ -31,6 +31,18 @@ class AppSettings : public QObject {
     Q_PROPERTY(bool darkTheme READ darkTheme NOTIFY themeChanged)
     Q_PROPERTY(QString accentColor READ accentColor WRITE setAccentColor NOTIFY themeChanged)
 
+    // Library view modes, active tabs, and sort preferences
+    Q_PROPERTY(QString videoViewMode READ videoViewMode WRITE setVideoViewMode NOTIFY viewModeChanged)
+    Q_PROPERTY(QString musicViewMode READ musicViewMode WRITE setMusicViewMode NOTIFY viewModeChanged)
+    Q_PROPERTY(QString videosTab READ videosTab WRITE setVideosTab NOTIFY viewModeChanged)
+    Q_PROPERTY(QString musicTab READ musicTab WRITE setMusicTab NOTIFY viewModeChanged)
+    Q_PROPERTY(QString videoSort READ videoSort WRITE setVideoSort NOTIFY viewModeChanged)
+    Q_PROPERTY(bool videoSortAsc READ videoSortAsc WRITE setVideoSortAsc NOTIFY viewModeChanged)
+    Q_PROPERTY(QString musicSort READ musicSort WRITE setMusicSort NOTIFY viewModeChanged)
+    Q_PROPERTY(bool musicSortAsc READ musicSortAsc WRITE setMusicSortAsc NOTIFY viewModeChanged)
+    Q_PROPERTY(QString lastFileBrowseDir READ lastFileBrowseDir WRITE setLastFileBrowseDir NOTIFY viewModeChanged)
+    Q_PROPERTY(QString lastFolderBrowseDir READ lastFolderBrowseDir WRITE setLastFolderBrowseDir NOTIFY viewModeChanged)
+
     // Session persistence (window geometry & audio state — saved silently without re-applying engine profiles)
     Q_PROPERTY(int windowWidth READ windowWidth CONSTANT)
     Q_PROPERTY(int windowHeight READ windowHeight CONSTANT)
@@ -94,6 +106,27 @@ public:
     QString accentColor() const;
     void setAccentColor(const QString &hex);
 
+    QString videoViewMode() const;
+    void setVideoViewMode(const QString &mode);
+    QString musicViewMode() const;
+    void setMusicViewMode(const QString &mode);
+    QString videosTab() const;
+    void setVideosTab(const QString &tab);
+    QString musicTab() const;
+    void setMusicTab(const QString &tab);
+    QString videoSort() const;
+    void setVideoSort(const QString &sort);
+    bool videoSortAsc() const;
+    void setVideoSortAsc(bool asc);
+    QString musicSort() const;
+    void setMusicSort(const QString &sort);
+    bool musicSortAsc() const;
+    void setMusicSortAsc(bool asc);
+    QString lastFileBrowseDir() const;
+    void setLastFileBrowseDir(const QString &dir);
+    QString lastFolderBrowseDir() const;
+    void setLastFolderBrowseDir(const QString &dir);
+
     int windowWidth() const;
     int windowHeight() const;
     bool windowMaximized() const;
@@ -111,6 +144,7 @@ public:
 signals:
     void settingsChanged();
     void themeChanged();
+    void viewModeChanged();
 
 private:
     static bool detectSystemDark();

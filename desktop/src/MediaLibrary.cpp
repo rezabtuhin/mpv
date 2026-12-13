@@ -2,12 +2,19 @@
 #include "MpvController.h"
 #include "ThumbnailProvider.h"
 
+#include <QClipboard>
 #include <QDateTime>
+#include <QDesktopServices>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QImage>
+#ifdef MPV_HAS_MPRIS
+#include <QDBusConnection>
+#include <QDBusMessage>
+#endif
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -95,27 +102,58 @@ QString normalizeMediaKey(const QString &input)
     return QDir::cleanPath(QFileInfo(trimmed).absoluteFilePath());
 }
 
+QString formatFileSize(qint64 bytes)
+{
+    if (bytes <= 0) return QStringLiteral("—");
+    const double kb = 1024.0;
+    const double mb = kb * 1024.0;
+    const double gb = mb * 1024.0;
+    if (bytes >= gb) return QString::number(bytes / gb, 'f', 2) + QStringLiteral(" GB");
+    if (bytes >= mb) return QString::number(bytes / mb, 'f', 1) + QStringLiteral(" MB");
+    if (bytes >= kb) return QString::number(bytes / kb, 'f', 0) + QStringLiteral(" KB");
+    return QString::number(bytes) + QStringLiteral(" B");
+}
+
 QVariantMap rowToMediaMap(const QSqlQuery &q)
 {
     const QString path = q.value(0).toString();
+    const QString fileName = q.value(2).toString();
+    const QString dirPath = q.value(3).toString();
     const double duration = q.value(8).toDouble();
+    const int width = q.value(9).toInt();
+    const int height = q.value(10).toInt();
+    const qint64 fileSize = q.value(11).toLongLong();
     const double lastPos = q.value(12).toDouble();
     double progress = (duration > 1.0 && lastPos > 0.0) ? qBound(0.0, lastPos / duration, 1.0) : 0.0;
+    const QString ext = QFileInfo(fileName).suffix().toUpper();
+    const QString folderName = QFileInfo(dirPath).fileName().isEmpty() ? dirPath : QFileInfo(dirPath).fileName();
+    QString resText;
+    if (width > 0 && height > 0) {
+        if (height >= 2100 || width >= 3800) resText = QStringLiteral("4K");
+        else if (height >= 1400) resText = QStringLiteral("1440p");
+        else if (height >= 1000) resText = QStringLiteral("1080p");
+        else if (height >= 700) resText = QStringLiteral("720p");
+        else resText = QString::number(height) + QStringLiteral("p");
+    }
 
     return {
         {QStringLiteral("path"), path},
         {QStringLiteral("title"), q.value(1).toString()},
-        {QStringLiteral("fileName"), q.value(2).toString()},
-        {QStringLiteral("dirPath"), q.value(3).toString()},
+        {QStringLiteral("fileName"), fileName},
+        {QStringLiteral("dirPath"), dirPath},
+        {QStringLiteral("folderName"), folderName},
+        {QStringLiteral("fileExt"), ext},
         {QStringLiteral("kind"), q.value(4).toString()},
         {QStringLiteral("artist"), q.value(5).toString()},
         {QStringLiteral("album"), q.value(6).toString()},
         {QStringLiteral("genre"), q.value(7).toString()},
         {QStringLiteral("duration"), duration},
         {QStringLiteral("durationText"), duration > 0.0 ? MpvController::formatTime(duration) : QString()},
-        {QStringLiteral("width"), q.value(9).toInt()},
-        {QStringLiteral("height"), q.value(10).toInt()},
-        {QStringLiteral("fileSize"), q.value(11).toLongLong()},
+        {QStringLiteral("width"), width},
+        {QStringLiteral("height"), height},
+        {QStringLiteral("resolutionText"), resText},
+        {QStringLiteral("fileSize"), fileSize},
+        {QStringLiteral("fileSizeText"), formatFileSize(fileSize)},
         {QStringLiteral("lastPosition"), lastPos},
         {QStringLiteral("lastPositionText"), MpvController::formatTime(lastPos)},
         {QStringLiteral("progress"), progress},
@@ -488,6 +526,28 @@ void MediaLibrary::setVideoSort(const QString &sort)
 {
     if (m_videoSort == sort) return;
     m_videoSort = sort;
+    m_videoSortAsc = (sort == QStringLiteral("title"));
+    emit sortChanged();
+    reloadAllModels();
+}
+
+void MediaLibrary::setVideoSortAsc(bool asc)
+{
+    if (m_videoSortAsc == asc) return;
+    m_videoSortAsc = asc;
+    emit sortChanged();
+    reloadAllModels();
+}
+
+void MediaLibrary::toggleVideoSort(const QString &column)
+{
+    if (m_videoSort == column) {
+        m_videoSortAsc = !m_videoSortAsc;
+    } else {
+        m_videoSort = column;
+        m_videoSortAsc = (column == QStringLiteral("title"));
+    }
+    emit sortChanged();
     reloadAllModels();
 }
 
@@ -495,6 +555,7 @@ void MediaLibrary::setMusicSort(const QString &sort)
 {
     if (m_musicSort == sort) return;
     m_musicSort = sort;
+    emit sortChanged();
     reloadAllModels();
 }
 
@@ -502,6 +563,7 @@ void MediaLibrary::setMusicSortAsc(bool asc)
 {
     if (m_musicSortAsc == asc) return;
     m_musicSortAsc = asc;
+    emit sortChanged();
     reloadAllModels();
 }
 
@@ -516,6 +578,28 @@ void MediaLibrary::toggleMusicSort(const QString &column)
                        || column == QStringLiteral("artist")
                        || column == QStringLiteral("album"));
     }
+    emit sortChanged();
+    reloadAllModels();
+}
+
+void MediaLibrary::restoreSortPreferences(const QString &videoSort, bool videoAsc,
+                                          const QString &musicSort, bool musicAsc)
+{
+    const QString cleanV = (videoSort == QStringLiteral("recent") || videoSort == QStringLiteral("duration")
+                            || videoSort == QStringLiteral("size") || videoSort == QStringLiteral("resolution"))
+        ? videoSort : QStringLiteral("title");
+    const QString cleanM = (musicSort == QStringLiteral("artist") || musicSort == QStringLiteral("album")
+                            || musicSort == QStringLiteral("plays") || musicSort == QStringLiteral("duration")
+                            || musicSort == QStringLiteral("recent"))
+        ? musicSort : QStringLiteral("title");
+    if (m_videoSort == cleanV && m_videoSortAsc == videoAsc
+        && m_musicSort == cleanM && m_musicSortAsc == musicAsc) {
+        return;
+    }
+    m_videoSort = cleanV;
+    m_videoSortAsc = videoAsc;
+    m_musicSort = cleanM;
+    m_musicSortAsc = musicAsc;
     reloadAllModels();
 }
 
@@ -1073,6 +1157,160 @@ void MediaLibrary::removeFromRecent(const QString &path)
     reloadAllModels();
 }
 
+void MediaLibrary::resetProgress(const QString &path)
+{
+    removeFromRecent(path);
+}
+
+QVariantMap MediaLibrary::deleteMediaFile(const QString &path, bool permanent)
+{
+    const QString trimmed = path.trimmed();
+    if (trimmed.isEmpty()) {
+        return {
+            {QStringLiteral("ok"), false},
+            {QStringLiteral("trashed"), false},
+            {QStringLiteral("canDeletePermanently"), false},
+            {QStringLiteral("error"), QStringLiteral("Invalid file path.")},
+        };
+    }
+    if (trimmed.contains(QStringLiteral("://")) && !trimmed.startsWith(QStringLiteral("file://"))) {
+        return {
+            {QStringLiteral("ok"), false},
+            {QStringLiteral("trashed"), false},
+            {QStringLiteral("canDeletePermanently"), false},
+            {QStringLiteral("error"), QStringLiteral("Network streams cannot be deleted from disk.")},
+        };
+    }
+
+    const QString clean = normalizeLocalPath(trimmed);
+    const QFileInfo fi(clean);
+    const bool existed = fi.exists();
+    bool trashed = false;
+
+    if (existed) {
+        if (fi.isDir()) {
+            return {
+                {QStringLiteral("ok"), false},
+                {QStringLiteral("trashed"), false},
+                {QStringLiteral("canDeletePermanently"), false},
+                {QStringLiteral("error"), QStringLiteral("Folders cannot be deleted from this menu.")},
+            };
+        }
+        if (permanent) {
+            QFile f(clean);
+            if (!f.remove() && QFileInfo::exists(clean)) {
+                const QString err = f.errorString().isEmpty()
+                    ? QStringLiteral("Permission denied or file is locked.")
+                    : f.errorString();
+                return {
+                    {QStringLiteral("ok"), false},
+                    {QStringLiteral("trashed"), false},
+                    {QStringLiteral("canDeletePermanently"), false},
+                    {QStringLiteral("error"), err},
+                };
+            }
+        } else {
+            if (QFile::moveToTrash(clean)) {
+                trashed = true;
+            } else if (QFileInfo::exists(clean)) {
+                return {
+                    {QStringLiteral("ok"), false},
+                    {QStringLiteral("trashed"), false},
+                    {QStringLiteral("canDeletePermanently"), true},
+                    {QStringLiteral("error"), QStringLiteral("Could not move file to Trash. Enable \"Delete permanently\" to remove it.")},
+                };
+            }
+        }
+    }
+
+    if (m_db.isOpen()) {
+        QSqlQuery delItem(m_db);
+        delItem.prepare(QStringLiteral("DELETE FROM media_items WHERE path = ?"));
+        delItem.addBindValue(clean);
+        delItem.exec();
+
+        QSqlQuery delState(m_db);
+        delState.prepare(QStringLiteral("DELETE FROM playback_states WHERE path = ?"));
+        delState.addBindValue(clean);
+        delState.exec();
+
+        QSqlQuery delPl(m_db);
+        delPl.prepare(QStringLiteral("DELETE FROM playlist_entries WHERE path = ?"));
+        delPl.addBindValue(clean);
+        delPl.exec();
+
+        // Scrub deleted path from saved session queue if present
+        const QVariantMap sq = savedSessionQueue();
+        const QStringList oldPaths = sq.value(QStringLiteral("paths")).toStringList();
+        if (!oldPaths.isEmpty()) {
+            QStringList kept;
+            kept.reserve(oldPaths.size());
+            const int oldIdx = sq.value(QStringLiteral("currentIndex"), 0).toInt();
+            int newIdx = 0;
+            bool changed = false;
+            for (int i = 0; i < oldPaths.size(); ++i) {
+                if (normalizeMediaKey(oldPaths[i]) == clean) {
+                    changed = true;
+                    continue;
+                }
+                if (i == oldIdx) newIdx = kept.size();
+                kept.append(oldPaths[i]);
+            }
+            if (changed) {
+                saveSessionQueue(kept,
+                                 kept.isEmpty() ? 0 : qBound(0, newIdx, kept.size() - 1),
+                                 sq.value(QStringLiteral("shuffled")).toBool(),
+                                 sq.value(QStringLiteral("loopMode"), QStringLiteral("off")).toString());
+            }
+        }
+    }
+
+    ++m_statsRevision;
+    reloadAllModels();
+    reloadPlaylistsModel();
+    emit statsRevisionChanged();
+
+    return {
+        {QStringLiteral("ok"), true},
+        {QStringLiteral("trashed"), trashed},
+        {QStringLiteral("fileMissing"), !existed},
+        {QStringLiteral("error"), QString()},
+    };
+}
+
+void MediaLibrary::revealInFileManager(const QString &path) const
+{
+    const QString clean = normalizeLocalPath(path);
+    if (clean.isEmpty()) return;
+    const QFileInfo fi(clean);
+    if (!fi.exists()) return;
+
+#ifdef MPV_HAS_MPRIS
+    if (fi.isFile()) {
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        if (bus.isConnected()) {
+            QDBusMessage msg = QDBusMessage::createMethodCall(
+                QStringLiteral("org.freedesktop.FileManager1"),
+                QStringLiteral("/org/freedesktop/FileManager1"),
+                QStringLiteral("org.freedesktop.FileManager1"),
+                QStringLiteral("ShowItems"));
+            const QStringList uris = { QUrl::fromLocalFile(fi.absoluteFilePath()).toString() };
+            msg << uris << QString();
+            if (bus.send(msg)) return;
+        }
+    }
+#endif
+    const QString dirToOpen = fi.isDir() ? fi.absoluteFilePath() : fi.absolutePath();
+    QDesktopServices::openUrl(QUrl::fromLocalFile(dirToOpen));
+}
+
+void MediaLibrary::copyTextToClipboard(const QString &text) const
+{
+    if (auto *cb = QGuiApplication::clipboard()) {
+        cb->setText(text);
+    }
+}
+
 void MediaLibrary::clearHistory()
 {
     QSqlQuery q(m_db);
@@ -1235,13 +1473,25 @@ int MediaLibrary::importM3uPlaylist(const QString &filePath)
 QVariantList MediaLibrary::getVideosInFolder(const QString &dirPath) const
 {
     QVariantList list;
+    const QString dir = m_videoSortAsc ? QStringLiteral("ASC") : QStringLiteral("DESC");
+    QString order = QStringLiteral("title COLLATE NOCASE ") + dir;
+    if (m_videoSort == QStringLiteral("recent")) {
+        order = QStringLiteral("mtime ") + dir + QStringLiteral(", title COLLATE NOCASE ASC");
+    } else if (m_videoSort == QStringLiteral("duration")) {
+        order = QStringLiteral("duration ") + dir + QStringLiteral(", title COLLATE NOCASE ASC");
+    } else if (m_videoSort == QStringLiteral("size")) {
+        order = QStringLiteral("file_size ") + dir + QStringLiteral(", title COLLATE NOCASE ASC");
+    } else if (m_videoSort == QStringLiteral("resolution")) {
+        order = QStringLiteral("(width * height) ") + dir + QStringLiteral(", title COLLATE NOCASE ASC");
+    }
+
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral(
         "SELECT path, title, file_name, dir_path, kind, artist, album, genre, "
         "       duration, width, height, file_size, last_position, last_played, "
         "       COALESCE(play_count, 0), COALESCE(liked, 0) "
-        "FROM media_items WHERE kind = 'video' AND dir_path = ? ORDER BY title COLLATE NOCASE ASC"
-    ));
+        "FROM media_items WHERE kind = 'video' AND dir_path = ? ORDER BY "
+    ) + order);
     q.addBindValue(dirPath);
     if (q.exec()) {
         while (q.next()) list.append(rowToMediaMap(q));
@@ -1695,9 +1945,17 @@ void MediaLibrary::reloadAllModels()
     // 3. Videos
     m_videoItems.clear();
     {
-        QString order = QStringLiteral("title COLLATE NOCASE ASC");
-        if (m_videoSort == QStringLiteral("recent")) order = QStringLiteral("mtime DESC");
-        else if (m_videoSort == QStringLiteral("duration")) order = QStringLiteral("duration DESC");
+        const QString dir = m_videoSortAsc ? QStringLiteral("ASC") : QStringLiteral("DESC");
+        QString order = QStringLiteral("title COLLATE NOCASE ") + dir;
+        if (m_videoSort == QStringLiteral("recent")) {
+            order = QStringLiteral("mtime ") + dir + QStringLiteral(", title COLLATE NOCASE ASC");
+        } else if (m_videoSort == QStringLiteral("duration")) {
+            order = QStringLiteral("duration ") + dir + QStringLiteral(", title COLLATE NOCASE ASC");
+        } else if (m_videoSort == QStringLiteral("size")) {
+            order = QStringLiteral("file_size ") + dir + QStringLiteral(", title COLLATE NOCASE ASC");
+        } else if (m_videoSort == QStringLiteral("resolution")) {
+            order = QStringLiteral("(width * height) ") + dir + QStringLiteral(", title COLLATE NOCASE ASC");
+        }
 
         QSqlQuery q(m_db);
         q.prepare(baseSelect + QStringLiteral(

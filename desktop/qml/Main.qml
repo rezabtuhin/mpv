@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs
 import QtQuick.Effects
 import QtQuick.Layouts
 import QtQuick.Window
@@ -117,7 +116,102 @@ Window {
     property string pendingFolderKind: "video"
     property int pendingPlaylistId: -1
     readonly property bool popupDialogOpen: openUrlDialog.opened
-    readonly property bool modalDialogOpen: openUrlDialog.opened || commandPalette.opened || settingsModal.opened
+    readonly property bool modalDialogOpen: openUrlDialog.opened || commandPalette.opened || settingsModal.opened || mediaContextMenu.isAnyModalOpen || fileBrowserModal.opened
+
+    function openMediaFilesPicker() {
+        fileBrowserModal.openBrowser({
+            purpose: "open-media",
+            mode: "files",
+            filterMode: "media",
+            title: "Open media file(s)",
+            subtitle: "Choose one or more videos or audio tracks to play",
+            confirmLabel: "Open"
+        })
+    }
+
+    function openAppendQueuePicker() {
+        fileBrowserModal.openBrowser({
+            purpose: "append-queue",
+            mode: "files",
+            filterMode: "media",
+            title: "Add files to play queue",
+            subtitle: "Selected media will be appended to your current queue",
+            confirmLabel: "Add to queue"
+        })
+    }
+
+    function openSubtitlePicker() {
+        var initDir = ""
+        if (mpv.currentPath && mpv.currentPath.length > 0 && mpv.currentPath.indexOf("://") < 0) {
+            var slash = mpv.currentPath.lastIndexOf("/")
+            if (slash > 0) initDir = mpv.currentPath.slice(0, slash)
+        }
+        fileBrowserModal.openBrowser({
+            purpose: "subtitle",
+            mode: "file",
+            filterMode: "subtitles",
+            title: "Load subtitle file",
+            subtitle: "Supports SRT, ASS, SSA, VTT, SUB, SRV3, and IDX",
+            confirmLabel: "Load subtitle",
+            initialPath: initDir
+        })
+    }
+
+    function openImportM3uPicker() {
+        fileBrowserModal.openBrowser({
+            purpose: "import-m3u",
+            mode: "file",
+            filterMode: "playlists",
+            title: "Import M3U playlist",
+            subtitle: "Select an M3U or M3U8 playlist file to import",
+            confirmLabel: "Import"
+        })
+    }
+
+    function openAddToPlaylistPicker(plId) {
+        pendingPlaylistId = plId
+        fileBrowserModal.openBrowser({
+            purpose: "playlist-files",
+            mode: "files",
+            filterMode: "media",
+            title: "Add files to playlist",
+            subtitle: "Choose videos or songs to include in this playlist",
+            confirmLabel: "Add files"
+        })
+    }
+
+    function openAddFolderPicker(kind) {
+        pendingFolderKind = (kind === "music") ? "music" : "video"
+        fileBrowserModal.openBrowser({
+            purpose: "add-folder",
+            mode: "folder",
+            filterMode: "folders",
+            title: pendingFolderKind === "music" ? "Add music folder" : "Add video folder",
+            subtitle: pendingFolderKind === "music"
+                ? "Rez Player will index songs, albums, and artwork inside this folder"
+                : "Rez Player will index videos and generate thumbnails for this folder",
+            confirmLabel: "Add",
+            defaultHint: pendingFolderKind
+        })
+    }
+
+    property string appToastText: ""
+    property real appToastOpacity: 0.0
+    Timer {
+        id: appToastTimer
+        interval: 1800
+        onTriggered: appWindow.appToastOpacity = 0.0
+    }
+    function showAppToast(msg) {
+        if (!msg || msg.length === 0) return
+        if (appWindow.theaterMode) {
+            playerHud.showToast(msg)
+            return
+        }
+        appToastText = msg
+        appToastOpacity = 1.0
+        appToastTimer.restart()
+    }
 
     Behavior on theaterProgress {
         NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
@@ -255,6 +349,9 @@ Window {
             }
         }
         function onHasMediaChanged() {
+            if (!mpv.hasMedia && appWindow.theaterMode) {
+                appWindow.leaveTheater()
+            }
             appWindow.scheduleLyricsSync()
         }
         function onHasVideoChanged() {
@@ -371,6 +468,7 @@ Window {
         z: 1
         spacing: 0
         visible: appWindow.theaterProgress < 0.999
+        enabled: !appWindow.modalDialogOpen
 
         CustomTitleBar {
             Layout.fillWidth: true
@@ -413,7 +511,7 @@ Window {
                     }
                     appWindow.currentSection = sec
                 }
-                onOpenFileClicked: openFileDialog.open()
+                onOpenFileClicked: appWindow.openMediaFilesPicker()
             }
 
             // Right content area + bottom mini-player
@@ -449,15 +547,29 @@ Window {
                         isActiveView: appWindow.currentSection === "home" && !appWindow.theaterMode
                         onPlayMedia: (p, pos) => appWindow.playMediaFile(p, pos, true)
                         onEnqueueMedia: (p) => mpv.openFile(p, true, 0)
-                        onOpenFileRequested: openFileDialog.open()
+                        onOpenFileRequested: appWindow.openMediaFilesPicker()
                         onOpenUrlRequested: openUrlDialog.open()
-                        onAddFolderRequested: (k) => { appWindow.pendingFolderKind = k; addFolderDialog.open() }
+                        onAddFolderRequested: (k) => appWindow.openAddFolderPicker(k)
+                        onContextMenuRequested: (kind, item, wx, wy, opts) => mediaContextMenu.openMenu(kind, item, wx, wy, opts)
                     }
 
                     VideosView {
+                        id: videosView
                         onPlayMedia: (p, pos) => appWindow.playMediaFile(p, pos, true)
+                        onPlayTracks: (paths, idx) => appWindow.playTrackList(paths, idx, true)
+                        onShuffleTracks: (paths) => {
+                            if (paths && paths.length > 0) {
+                                var copy = paths.slice()
+                                for (var i = copy.length - 1; i > 0; --i) {
+                                    var j = Math.floor(Math.random() * (i + 1))
+                                    var tmp = copy[i]; copy[i] = copy[j]; copy[j] = tmp
+                                }
+                                appWindow.playTrackList(copy, 0, true)
+                            }
+                        }
                         onEnqueueMedia: (p) => mpv.openFile(p, true, 0)
-                        onAddFolderRequested: { appWindow.pendingFolderKind = "video"; addFolderDialog.open() }
+                        onAddFolderRequested: appWindow.openAddFolderPicker("video")
+                        onContextMenuRequested: (kind, item, wx, wy, opts) => mediaContextMenu.openMenu(kind, item, wx, wy, opts)
                     }
 
                     MusicView {
@@ -481,7 +593,8 @@ Window {
                                 mpv.toggleShuffle()
                             }
                         }
-                        onAddFolderRequested: { appWindow.pendingFolderKind = "music"; addFolderDialog.open() }
+                        onAddFolderRequested: appWindow.openAddFolderPicker("music")
+                        onContextMenuRequested: (kind, item, wx, wy, opts) => mediaContextMenu.openMenu(kind, item, wx, wy, opts)
                     }
 
                     NetworkView {
@@ -493,17 +606,14 @@ Window {
                     }
 
                     QueueView {
-                        onAddFilesRequested: appendFilesDialog.open()
+                        onAddFilesRequested: appWindow.openAppendQueuePicker()
                         onOpenTheaterRequested: appWindow.enterTheater()
                     }
 
                     PlaylistsView {
                         onPlayTracks: (paths, idx) => appWindow.playTrackList(paths, idx, true)
-                        onImportPlaylistRequested: importM3uDialog.open()
-                        onAddFilesToPlaylistRequested: (plId) => {
-                            appWindow.pendingPlaylistId = plId
-                            addToPlaylistDialog.open()
-                        }
+                        onImportPlaylistRequested: appWindow.openImportM3uPicker()
+                        onAddFilesToPlaylistRequested: (plId) => appWindow.openAddToPlaylistPicker(plId)
                     }
                 }
 
@@ -638,7 +748,7 @@ Window {
         MouseArea {
             id: miniVideoArea
             anchors.fill: parent
-            enabled: mpvVideo.showingVideo && !appWindow.theaterMode && !appWindow.theaterAnimating
+            enabled: mpvVideo.showingVideo && !appWindow.theaterMode && !appWindow.theaterAnimating && !appWindow.modalDialogOpen
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: appWindow.enterTheater()
@@ -653,6 +763,7 @@ Window {
         anchors.fill: parent
         z: 20
         visible: appWindow.theaterProgress > 0.05
+        enabled: !appWindow.modalDialogOpen
         opacity: mpv.hasVideo
             ? Math.max(0.0, Math.min(1.0, (appWindow.theaterProgress - 0.30) / 0.70))
             : appWindow.theaterProgress
@@ -662,7 +773,7 @@ Window {
         onBackToLibrary: appWindow.leaveTheater()
         onToggleFullscreen: appWindow.toggleFullscreenMode()
         onSetAudioRightPane: (pane) => appWindow.audioRightPane = pane
-        onLoadSubtitleRequested: openSubtitleDialog.open()
+        onLoadSubtitleRequested: appWindow.openSubtitlePicker()
     }
 
     // =========================================================================
@@ -671,6 +782,7 @@ Window {
     DropArea {
         anchors.fill: parent
         z: 40
+        enabled: !appWindow.modalDialogOpen
         onDropped: (drop) => {
             if (!drop.hasUrls || drop.urls.length === 0) return
             var mediaPaths = []
@@ -704,6 +816,8 @@ Window {
             appWindow.toggleFullscreenMode()
         }
         function onEscapeRequested() {
+            if (fileBrowserModal.handleEscape()) return
+            if (mediaContextMenu.handleEscape()) return
             if (commandPalette.opened) commandPalette.close()
             else if (settingsModal.opened) settingsModal.handleEscape()
             else if (playerHud.hasOpenPopover) playerHud.closePopover()
@@ -711,6 +825,8 @@ Window {
             else if (appWindow.theaterMode) appWindow.leaveTheater()
         }
         function onOpenCommandPaletteRequested(prefix) {
+            fileBrowserModal.close()
+            mediaContextMenu.closeAll()
             if (settingsModal.opened) settingsModal.close()
             if (commandPalette.opened && prefix === "") {
                 commandPalette.close()
@@ -719,11 +835,13 @@ Window {
             }
         }
         function onOpenSettingsRequested() {
+            fileBrowserModal.close()
+            mediaContextMenu.closeAll()
             if (commandPalette.opened) commandPalette.close()
             if (settingsModal.opened) settingsModal.close()
             else settingsModal.open("")
         }
-        function onOpenFileRequested() { openFileDialog.open() }
+        function onOpenFileRequested() { appWindow.openMediaFilesPicker() }
         function onOpenUrlRequested() { openUrlDialog.open() }
         function onOpenTracksDrawerRequested() {
             if (!appWindow.theaterMode || !mpv.hasVideo) return
@@ -763,15 +881,78 @@ Window {
     }
 
     // =========================================================================
-    // DIALOGS, SETTINGS MODAL & COMMAND PALETTE
+    // DIALOGS, CONTEXT MENU, SETTINGS MODAL & COMMAND PALETTE
     // =========================================================================
+    // Floating Library Toast Pill (for context menu actions outside Theater)
+    Rectangle {
+        z: 65
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: Theme.titleBarHeight + 14
+        width: appToastLbl.implicitWidth + 28
+        height: 34
+        radius: 17
+        color: Theme.glassFillStrong
+        border.width: 1
+        border.color: Theme.glassRim
+        opacity: appWindow.appToastOpacity
+        visible: opacity > 0.01
+        Behavior on opacity { NumberAnimation { duration: 150 } }
+
+        Text {
+            id: appToastLbl
+            anchors.centerIn: parent
+            text: appWindow.appToastText
+            color: Theme.ink
+            font.family: Theme.fontBody
+            font.pixelSize: 12
+            font.weight: Font.Medium
+        }
+    }
+
+    MediaContextMenu {
+        id: mediaContextMenu
+        z: 62
+        onPlayMedia: (p, pos) => appWindow.playMediaFile(p, pos, true)
+        onPlayFromStart: (p) => {
+            windowHelper.clearTextFocus()
+            mpv.playFromStart(p)
+            if (appSettings.autoOpenTheater || mediaLib.isVideoFile(p)) {
+                appWindow.theaterMode = true
+                playerHud.wakeHud()
+            }
+        }
+        onPlayTracks: (paths, idx, openTh) => appWindow.playTrackList(paths, idx, openTh)
+        onShuffleTracks: (paths) => {
+            if (paths && paths.length > 0) {
+                var copy = paths.slice()
+                for (var i = copy.length - 1; i > 0; --i) {
+                    var j = Math.floor(Math.random() * (i + 1))
+                    var tmp = copy[i]; copy[i] = copy[j]; copy[j] = tmp
+                }
+                appWindow.playTrackList(copy, 0, false)
+            }
+        }
+        onOpenAlbumRequested: (alb, art, th) => {
+            appWindow.currentSection = "music"
+            musicView.openAlbum(alb, art, th)
+        }
+        onOpenArtistRequested: (art, th) => {
+            appWindow.currentSection = "music"
+            musicView.openArtist(art, th)
+        }
+        onOpenFolderRequested: (dir, name) => {
+            appWindow.currentSection = "videos"
+            videosView.openFolder(dir, name)
+        }
+        onToastRequested: (msg) => appWindow.showAppToast(msg)
+    }
+
     SettingsModal {
         id: settingsModal
         z: 58
-        onAddFolderRequested: (k) => {
-            appWindow.pendingFolderKind = k
-            addFolderDialog.open()
-        }
+        enabled: !fileBrowserModal.opened
+        onAddFolderRequested: (k) => appWindow.openAddFolderPicker(k)
     }
 
     CommandPalette {
@@ -794,7 +975,7 @@ Window {
             if (appWindow.theaterMode) appWindow.leaveTheater()
             appWindow.currentSection = sec
         }
-        onOpenFileRequested: openFileDialog.open()
+        onOpenFileRequested: appWindow.openMediaFilesPicker()
         onOpenUrlRequested: openUrlDialog.open()
         onToggleSidebarRequested: {
             sidebar.collapsed = !sidebar.collapsed
@@ -825,67 +1006,37 @@ Window {
         }
     }
 
-    FileDialog {
-        id: openFileDialog
-        title: "Open media file(s)"
-        fileMode: FileDialog.OpenFiles
-        nameFilters: [
-            "Media files (*.mkv *.mp4 *.webm *.avi *.mov *.m4v *.ts *.mp3 *.flac *.m4a *.ogg *.opus *.wav *.aac)",
-            "All files (*)"
-        ]
-        onAccepted: {
-            if (selectedFiles.length === 1) {
-                appWindow.playMediaFile(selectedFiles[0].toString(), 0, true)
-            } else if (selectedFiles.length > 1) {
-                var list = []
-                for (var i = 0; i < selectedFiles.length; ++i) list.push(selectedFiles[i].toString())
-                appWindow.playTrackList(list, 0, true)
+    FileBrowserModal {
+        id: fileBrowserModal
+        z: 64
+        onAccepted: (purpose, paths) => {
+            if (!paths || paths.length === 0) return
+            if (purpose === "open-media") {
+                if (paths.length === 1) {
+                    appWindow.playMediaFile(paths[0], 0, true)
+                } else {
+                    appWindow.playTrackList(paths, 0, true)
+                }
+            } else if (purpose === "append-queue") {
+                for (var i = 0; i < paths.length; ++i) {
+                    mpv.openFile(paths[i], true, 0)
+                }
+                appWindow.showAppToast(paths.length === 1 ? "Added to play queue" : ("Added " + paths.length + " files to play queue"))
+            } else if (purpose === "subtitle") {
+                mpv.addSubtitleFile(paths[0])
+            } else if (purpose === "import-m3u") {
+                mediaLib.importM3uPlaylist(paths[0])
+                appWindow.showAppToast("Playlist imported")
+            } else if (purpose === "playlist-files") {
+                if (appWindow.pendingPlaylistId <= 0) return
+                for (var j = 0; j < paths.length; ++j) {
+                    mediaLib.addToPlaylist(appWindow.pendingPlaylistId, paths[j], "")
+                }
+                appWindow.showAppToast(paths.length === 1 ? "Added to playlist" : ("Added " + paths.length + " files to playlist"))
+            } else if (purpose === "add-folder") {
+                mediaLib.addFolder(paths[0], appWindow.pendingFolderKind)
+                appWindow.showAppToast(appWindow.pendingFolderKind === "music" ? "Music folder added" : "Video folder added")
             }
         }
-    }
-
-    FileDialog {
-        id: appendFilesDialog
-        title: "Add files to queue"
-        fileMode: FileDialog.OpenFiles
-        onAccepted: {
-            for (var i = 0; i < selectedFiles.length; ++i) {
-                mpv.openFile(selectedFiles[i].toString(), true, 0)
-            }
-        }
-    }
-
-    FileDialog {
-        id: openSubtitleDialog
-        title: "Load subtitle file"
-        fileMode: FileDialog.OpenFile
-        nameFilters: ["Subtitles (*.srt *.ass *.ssa *.vtt *.sub *.srv3 *.idx)", "All files (*)"]
-        onAccepted: mpv.addSubtitleFile(selectedFile.toString())
-    }
-
-    FileDialog {
-        id: importM3uDialog
-        title: "Import M3U playlist"
-        fileMode: FileDialog.OpenFile
-        nameFilters: ["Playlists (*.m3u *.m3u8)", "All files (*)"]
-        onAccepted: mediaLib.importM3uPlaylist(selectedFile.toString())
-    }
-
-    FileDialog {
-        id: addToPlaylistDialog
-        title: "Add files to playlist"
-        fileMode: FileDialog.OpenFiles
-        onAccepted: {
-            if (appWindow.pendingPlaylistId <= 0) return
-            for (var i = 0; i < selectedFiles.length; ++i) {
-                mediaLib.addToPlaylist(appWindow.pendingPlaylistId, selectedFiles[i].toString(), "")
-            }
-        }
-    }
-
-    FolderDialog {
-        id: addFolderDialog
-        title: "Select media folder"
-        onAccepted: mediaLib.addFolder(selectedFolder.toString(), appWindow.pendingFolderKind)
     }
 }

@@ -45,6 +45,15 @@ Popup {
 
     Overlay.modal: Rectangle {
         color: Theme.dialogBackdrop
+        HoverHandler {
+            blocking: true
+            cursorShape: Qt.ArrowCursor
+        }
+        WheelHandler {
+            orientation: Qt.Vertical | Qt.Horizontal
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: (event) => { event.accepted = true }
+        }
     }
 
     onOpened: {

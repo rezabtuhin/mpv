@@ -98,6 +98,8 @@ qt_add_executable(mpv-desktop
     src/ThumbnailProvider.cpp
     src/AppSettings.h
     src/AppSettings.cpp
+    src/FileBrowser.h
+    src/FileBrowser.cpp
     src/ScreenInhibitor.h
     src/ScreenInhibitor.cpp
     src/WindowHelper.h
@@ -123,7 +125,10 @@ qt_add_qml_module(mpv-desktop
         qml/components/PlayerHud.qml
         qml/components/PlayerPopover.qml
         qml/components/OpenUrlDialog.qml
+        qml/components/FileBrowserModal.qml
         qml/components/SettingsModal.qml
+        qml/components/MediaContextMenu.qml
+        qml/components/ViewModeSwitcher.qml
         qml/components/SegmentedTabs.qml
         qml/components/SmoothScrollView.qml
         qml/views/HomeView.qml

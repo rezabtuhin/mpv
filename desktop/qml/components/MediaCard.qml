@@ -17,6 +17,7 @@ Item {
     signal clicked()
     signal playClicked()
     signal queueClicked()
+    signal rightClicked(real winX, real winY)
 
     readonly property real mediaHeight: square ? width : Math.round(width * 9 / 16)
     readonly property bool hovered: cardArea.containsMouse || (separatePlayButton && playBtnArea.containsMouse)
@@ -27,8 +28,16 @@ Item {
         id: cardArea
         anchors.fill: parent
         hoverEnabled: true
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.clicked()
+        onClicked: (mouse) => {
+            if (mouse.button === Qt.RightButton) {
+                var pt = cardArea.mapToItem(null, mouse.x, mouse.y)
+                root.rightClicked(pt.x, pt.y)
+            } else {
+                root.clicked()
+            }
+        }
     }
 
     Column {
@@ -135,10 +144,17 @@ Item {
                             anchors.fill: parent
                             enabled: root.separatePlayButton
                             hoverEnabled: true
+                            preventStealing: true
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
                             cursorShape: Qt.PointingHandCursor
                             onClicked: (mouse) => {
                                 mouse.accepted = true
-                                root.playClicked()
+                                if (mouse.button === Qt.RightButton) {
+                                    var pt = playBtnArea.mapToItem(null, mouse.x, mouse.y)
+                                    root.rightClicked(pt.x, pt.y)
+                                } else {
+                                    root.playClicked()
+                                }
                             }
                         }
                     }

@@ -347,12 +347,16 @@ Item {
         }
     }
 
-    // Click-outside dismissal scrim (blocks clicks & wheel scroll from reaching the app underneath)
+    // Click-outside dismissal scrim (blocks hover, clicks & wheel scroll from reaching the app underneath)
     Rectangle {
         anchors.fill: parent
         color: Theme.isDark ? "#40000000" : "#1C0F172A"
         opacity: root.openProgress
 
+        HoverHandler {
+            blocking: true
+            cursorShape: Qt.ArrowCursor
+        }
         WheelHandler {
             orientation: Qt.Vertical | Qt.Horizontal
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
@@ -361,8 +365,14 @@ Item {
 
         MouseArea {
             anchors.fill: parent
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            onPressed: root.close()
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+            preventStealing: true
+            cursorShape: Qt.ArrowCursor
+            onPressed: (mouse) => {
+                mouse.accepted = true
+                root.close()
+            }
             onWheel: (wheel) => { wheel.accepted = true }
         }
     }
@@ -420,7 +430,10 @@ Item {
                 z: 5
             }
 
-            // Swallow clicks & wheel scroll inside the palette card
+            // Swallow hover, clicks & wheel scroll inside the palette card
+            HoverHandler {
+                blocking: true
+            }
             WheelHandler {
                 orientation: Qt.Vertical | Qt.Horizontal
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
@@ -429,7 +442,9 @@ Item {
 
             MouseArea {
                 anchors.fill: parent
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                hoverEnabled: true
+                acceptedButtons: Qt.AllButtons
+                preventStealing: true
                 onWheel: (wheel) => { wheel.accepted = true }
             }
 

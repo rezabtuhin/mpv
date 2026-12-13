@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
@@ -153,6 +154,9 @@ public:
     Q_INVOKABLE void openFile(const QString &path, bool append = false, double startPos = 0.0);
     Q_INVOKABLE void openFiles(const QStringList &paths, int startIndex = 0, bool append = false);
     Q_INVOKABLE void openUrl(const QString &url, bool append = false);
+    Q_INVOKABLE void playNext(const QString &path);
+    Q_INVOKABLE void playFromStart(const QString &path);
+    Q_INVOKABLE void handleFileDeleted(const QString &path);
     Q_INVOKABLE void playPlaylistIndex(int index);
     Q_INVOKABLE void removePlaylistIndex(int index);
     Q_INVOKABLE void movePlaylistItem(int fromIndex, int toIndex);
@@ -310,6 +314,7 @@ private:
     double m_volume = 100.0;
     bool m_muted = false;
     double m_speed = 1.0;
+    bool m_forceStartFromZero = false;
 
     QString m_loopMode = QStringLiteral("off");
     bool m_shuffled = false;
@@ -351,4 +356,5 @@ private:
     QString m_mpvVersion;
 
     QElapsedTimer m_progressTimer;
+    QSet<QString> m_deletedPathsSuppress;
 };

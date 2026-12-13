@@ -1032,7 +1032,9 @@ void MpvController::handleOnLoadHook()
         currentStart = QString::fromUtf8(st);
         mpv_free(st);
     }
-    if (currentStart == QStringLiteral("none") || currentStart.isEmpty()) {
+    if (m_forceStartFromZero) {
+        m_forceStartFromZero = false;
+    } else if (currentStart == QStringLiteral("none") || currentStart.isEmpty()) {
         const double pos = m_pendingState.value(QStringLiteral("position"), 0.0).toDouble();
         const double dur = m_pendingState.value(QStringLiteral("duration"), 0.0).toDouble();
         const bool isVideo = m_pendingState.value(QStringLiteral("isVideo"), true).toBool();
@@ -1419,12 +1421,18 @@ QVariantMap MpvController::capturePlaybackState(bool queryLiveTime)
 void MpvController::savePlaybackStateNow(bool queryLiveTime)
 {
     if (!m_fileLoaded || m_restoringFile || m_currentPath.isEmpty()) return;
+    const QString key = normalizeMediaKey(m_currentPath);
+    if (m_deletedPathsSuppress.contains(key)) return;
+    if (!key.contains(QStringLiteral("://")) && !QFileInfo::exists(key)) return;
     emit playbackStateUpdated(m_currentPath, capturePlaybackState(queryLiveTime));
 }
 
 void MpvController::flushPlaybackState()
 {
     if (!m_fileLoaded || m_restoringFile || m_currentPath.isEmpty()) return;
+    const QString key = normalizeMediaKey(m_currentPath);
+    if (m_deletedPathsSuppress.contains(key)) return;
+    if (!key.contains(QStringLiteral("://")) && !QFileInfo::exists(key)) return;
     const QVariantMap state = capturePlaybackState(true);
     emit playbackStateUpdated(m_currentPath, state);
     emitSessionQueueNow();
@@ -1438,6 +1446,9 @@ void MpvController::emitProgressNow()
 {
     m_progressTimer.restart();
     if (!m_fileLoaded || m_restoringFile || m_currentPath.isEmpty()) return;
+    const QString key = normalizeMediaKey(m_currentPath);
+    if (m_deletedPathsSuppress.contains(key)) return;
+    if (!key.contains(QStringLiteral("://")) && !QFileInfo::exists(key)) return;
     if (m_duration > 1.0 && m_position > 0.5) {
         emit playbackProgress(m_currentPath, mediaTitle(), m_position, m_duration, m_hasVideo);
     }
@@ -1501,6 +1512,7 @@ void MpvController::openFile(const QString &path, bool append, double startPos)
 {
     const QString clean = normalizeMediaPath(path);
     if (clean.isEmpty()) return;
+    m_deletedPathsSuppress.remove(normalizeMediaKey(clean));
 
     if (!append) {
         flushPlaybackState();
@@ -1603,7 +1615,10 @@ void MpvController::openFiles(const QStringList &paths, int startIndex, bool app
     cleanPaths.reserve(paths.size());
     for (const QString &p : paths) {
         const QString c = normalizeMediaPath(p);
-        if (!c.isEmpty()) cleanPaths.append(c);
+        if (!c.isEmpty()) {
+            m_deletedPathsSuppress.remove(normalizeMediaKey(c));
+            cleanPaths.append(c);
+        }
     }
     if (cleanPaths.isEmpty()) return;
 
@@ -1640,6 +1655,111 @@ void MpvController::openUrl(const QString &url, bool append)
     const QString trimmed = url.trimmed();
     if (trimmed.isEmpty()) return;
     openFile(trimmed, append, 0.0);
+}
+
+void MpvController::playNext(const QString &path)
+{
+    const QString clean = normalizeMediaPath(path);
+    if (clean.isEmpty()) return;
+    m_deletedPathsSuppress.remove(normalizeMediaKey(clean));
+
+    if (!hasMedia() || m_playlistItems.isEmpty()) {
+        openFile(clean, false, 0.0);
+        return;
+    }
+
+    int64_t curPos = 0;
+    mpv_get_property(m_mpv, "playlist-pos", MPV_FORMAT_INT64, &curPos);
+
+    const QByteArray pathUtf8 = clean.toUtf8();
+    const char *loadArgs[] = {"loadfile", pathUtf8.constData(), "append", nullptr};
+    mpv_command(m_mpv, loadArgs);
+
+    int64_t countAfter = 0;
+    mpv_get_property(m_mpv, "playlist-count", MPV_FORMAT_INT64, &countAfter);
+    const int64_t insertedIdx = countAfter - 1;
+    const int64_t targetIdx = qBound<int64_t>(0, curPos + 1, insertedIdx);
+
+    if (insertedIdx > targetIdx) {
+        const QByteArray fromStr = QByteArray::number(static_cast<qlonglong>(insertedIdx));
+        const QByteArray toStr   = QByteArray::number(static_cast<qlonglong>(targetIdx));
+        const char *moveArgs[] = {"playlist-move", fromStr.constData(), toStr.constData(), nullptr};
+        mpv_command(m_mpv, moveArgs);
+    }
+
+    emit toastMessage(QStringLiteral("Playing next"));
+}
+
+void MpvController::playFromStart(const QString &path)
+{
+    m_deletedPathsSuppress.remove(normalizeMediaKey(path));
+    m_forceStartFromZero = true;
+    openFile(path, false, 0.0);
+}
+
+void MpvController::handleFileDeleted(const QString &path)
+{
+    const QString key = normalizeMediaKey(path);
+    if (key.isEmpty()) return;
+    m_deletedPathsSuppress.insert(key);
+
+    if (!m_mpv) return;
+
+    QList<int> matchingIndices;
+    for (int i = 0; i < m_playlistItems.size(); ++i) {
+        const QString itemPath = normalizeMediaKey(m_playlistItems[i].toMap().value(QStringLiteral("path")).toString());
+        if (itemPath == key) {
+            matchingIndices.append(i);
+        }
+    }
+
+    const bool isCurrent = (normalizeMediaKey(m_currentPath) == key);
+    const bool anyOthersRemain = m_playlistItems.size() > matchingIndices.size();
+
+    if (isCurrent && !anyOthersRemain) {
+        m_fileLoaded = false;
+        m_restoringFile = false;
+        clearTransientMetadata();
+        m_currentPath.clear();
+        m_playlistItems.clear();
+        m_playlistPos = -1;
+        m_position = 0.0;
+        m_duration = 0.0;
+        m_hasVideo = false;
+        m_hasAudio = false;
+        m_idleActive = true;
+
+        const char *stopArgs[] = {"stop", nullptr};
+        mpv_command(m_mpv, stopArgs);
+        const char *clearArgs[] = {"playlist-clear", nullptr};
+        mpv_command(m_mpv, clearArgs);
+
+        emit sessionQueueUpdated({}, 0, false, m_loopMode);
+        emit playlistChanged();
+        emit currentPathChanged();
+        emit positionChanged();
+        emit durationChanged();
+        emit hasVideoChanged();
+        emit hasAudioChanged();
+        emit idleActiveChanged();
+        emit hasMediaChanged();
+        return;
+    }
+
+    if (isCurrent) {
+        m_fileLoaded = false;
+    }
+
+    // Remove matching entries from highest index down so lower indices stay valid
+    for (int k = matchingIndices.size() - 1; k >= 0; --k) {
+        const QByteArray idxStr = QByteArray::number(matchingIndices[k]);
+        const char *args[] = {"playlist-remove", idxStr.constData(), nullptr};
+        mpv_command(m_mpv, args);
+    }
+
+    if (!matchingIndices.isEmpty()) {
+        emitSessionQueueNow();
+    }
 }
 
 void MpvController::playPlaylistIndex(int index)
@@ -2044,6 +2164,7 @@ void MpvController::addSubtitleFile(const QString &path)
 {
     const QString clean = normalizeMediaPath(path);
     if (clean.isEmpty()) return;
+    m_deletedPathsSuppress.remove(normalizeMediaKey(clean));
     const QByteArray utf8 = clean.toUtf8();
     const char *args[] = {"sub-add", utf8.constData(), "select", nullptr};
     if (mpv_command(m_mpv, args) >= 0) {

@@ -11,6 +11,7 @@
 #include <clocale>
 
 #include "AppSettings.h"
+#include "FileBrowser.h"
 #include "LyricsManager.h"
 #include "MediaLibrary.h"
 #include "MediaVisualsManager.h"
@@ -49,7 +50,10 @@ int main(int argc, char *argv[])
     parser.process(app);
 
     AppSettings settings;
+    FileBrowser fileBrowser;
     MediaLibrary library;
+    library.restoreSortPreferences(settings.videoSort(), settings.videoSortAsc(),
+                                   settings.musicSort(), settings.musicSortAsc());
     MediaVisualsManager mediaVisuals;
     MpvController mpv(settings.savedVolume(), settings.savedMuted());
     LyricsManager lyricsMgr;
@@ -59,6 +63,13 @@ int main(int argc, char *argv[])
 #endif
     ScreenInhibitor screenInhibitor(&mpv);
     WindowHelper windowHelper;
+
+    QObject::connect(&library, &MediaLibrary::sortChanged, &settings, [&]() {
+        settings.setVideoSort(library.videoSort());
+        settings.setVideoSortAsc(library.videoSortAsc());
+        settings.setMusicSort(library.musicSort());
+        settings.setMusicSortAsc(library.musicSortAsc());
+    });
 
     mpv.setResumeEnabled(settings.resumePlayback());
     mpv.setStateLookupCallback([&library](const QString &path) {
@@ -107,6 +118,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("mediaLib"), &library);
     engine.rootContext()->setContextProperty(QStringLiteral("mediaVisuals"), &mediaVisuals);
     engine.rootContext()->setContextProperty(QStringLiteral("appSettings"), &settings);
+    engine.rootContext()->setContextProperty(QStringLiteral("fileBrowser"), &fileBrowser);
     engine.rootContext()->setContextProperty(QStringLiteral("windowHelper"), &windowHelper);
 
     const QStringList cliFiles = parser.positionalArguments();

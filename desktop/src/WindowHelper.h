@@ -168,6 +168,21 @@ protected:
             return false;
         }
 
+        if (key == Qt::Key_Escape) {
+            // Let native Qt Popup dialogs (e.g., OpenUrlDialog) handle Escape natively
+            if (m_window->property("popupDialogOpen").toBool()) {
+                return false;
+            }
+            emit escapeRequested();
+            return true;
+        }
+
+        // While a modal overlay (Properties, Delete confirm, New Playlist, SettingsModal, CommandPalette, OpenUrlDialog) is open,
+        // do not leak stray playback/app/window hotkeys underneath it.
+        if (m_window->property("modalDialogOpen").toBool()) {
+            return false;
+        }
+
         // Global app shortcuts (work regardless of whether media is loaded)
         if (mods == Qt::ControlModifier) {
             if (key == Qt::Key_O) {
@@ -178,21 +193,6 @@ protected:
                 emit openUrlRequested();
                 return true;
             }
-        }
-
-        if (key == Qt::Key_Escape) {
-            // Let native Qt Popup dialogs (e.g., OpenUrlDialog) handle Escape natively
-            if (m_window->property("popupDialogOpen").toBool()) {
-                return false;
-            }
-            emit escapeRequested();
-            return true;
-        }
-
-        // While a modal overlay (CommandPalette, SettingsModal, OpenUrlDialog) is open,
-        // do not leak stray playback/window hotkeys underneath it.
-        if (m_window->property("modalDialogOpen").toBool()) {
-            return false;
         }
 
         if (key == Qt::Key_F11 || (key == Qt::Key_Return && (mods & Qt::AltModifier))) {
