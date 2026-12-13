@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import QtQuick.Layouts
 import QtQuick.Shapes
 import QtQuick.Window
@@ -435,7 +434,6 @@ Item {
                 Layout.preferredHeight: root.isAudioMode ? 48 : 30
 
                 property real hoverFraction: 0.0
-                property int previewSec: -1
                 readonly property bool interactive: scrubArea.containsMouse || scrubArea.pressed
                 readonly property bool positionActive: root.visible && (root.isAudioMode || bottomOverlay.visible)
                 readonly property real trackCenterY: height - 15
@@ -443,95 +441,103 @@ Item {
                     ? Math.min(1.0, Math.max(0.0, mpv.position / mpv.duration))
                     : 0.0
                 readonly property real thumbCenterX: progressFrac * width
-
-                Timer {
-                    id: previewDebounce
-                    interval: 110
-                    onTriggered: {
-                        if (mpv.duration > 0 && mpv.hasVideo) {
-                            scrubberContainer.previewSec = Math.floor(scrubberContainer.hoverFraction * mpv.duration)
+                readonly property double hoverSec: mpv.duration > 0 ? (hoverFraction * mpv.duration) : 0.0
+                readonly property string hoverChapterTitle: {
+                    if (!mpv.hasVideo || mpv.chapters.length === 0) return ""
+                    var title = ""
+                    for (var i = 0; i < mpv.chapters.length; ++i) {
+                        var ch = mpv.chapters[i]
+                        if ((ch.time || 0) <= hoverSec + 0.5) {
+                            title = ch.title || ""
+                        } else {
+                            break
                         }
                     }
+                    return title
                 }
 
-                // Hover preview card above scrubber
+                // Instant in-process libmpv Hover Seek Preview Card (zero black flash + smooth cursor tracking)
                 Rectangle {
                     id: previewPopup
                     z: 10
-                    readonly property bool shouldShow: scrubArea.containsMouse && mpv.duration > 0
+                    readonly property bool shouldShow: (scrubArea.containsMouse || scrubArea.pressed) && mpv.duration > 0
+                    readonly property bool showVideoThumb: mpv.hasVideo && mpv.currentPath.length > 0
+                        && (mpv.currentPath.indexOf("://") < 0 || mpv.currentPath.startsWith("file://"))
                     visible: opacity > 0.01
                     opacity: shouldShow ? 1.0 : 0.0
                     scale: shouldShow ? 1.0 : 0.94
-                    Behavior on opacity { NumberAnimation { duration: 120 } }
-                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                    width: mpv.hasVideo ? 206 : 92
-                    height: mpv.hasVideo ? 148 : 34
+                    Behavior on opacity { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                    width: showVideoThumb ? 236 : 96
+                    height: showVideoThumb
+                        ? (136 + (scrubberContainer.hoverChapterTitle.length > 0 ? 44 : 28))
+                        : 34
                     radius: Theme.radiusCard
-                    color: "#EB121317"
+                    color: "#EC121318"
                     border.width: 1
-                    border.color: "#33FFFFFF"
+                    border.color: "#36FFFFFF"
                     y: scrubberContainer.trackCenterY - height - (root.isAudioMode ? 38 : 22)
                     x: Math.max(0, Math.min(scrubberContainer.width - width,
                         scrubberContainer.hoverFraction * scrubberContainer.width - width / 2))
+                    Behavior on x {
+                        enabled: previewPopup.visible
+                        NumberAnimation { duration: 42; easing.type: Easing.OutCubic }
+                    }
 
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.margins: 6
-                        spacing: 4
+                        spacing: 5
 
-                        Item {
-                            visible: mpv.hasVideo
+                        Rectangle {
+                            visible: previewPopup.showVideoThumb
                             Layout.fillWidth: true
-                            Layout.fillHeight: true
+                            Layout.preferredHeight: 126
+                            radius: 7
+                            color: "#090A0D"
 
-                            Rectangle {
-                                id: prevThumbMask
+                            // Instant GPU-textured frame from in-process libmpv SW preview worker + storyboard cache
+                            // (anti-aliased rounded corners baked straight into premultiplied RGBA — zero FBO overhead)
+                            SeekPreviewItem {
+                                id: seekPreview
                                 anchors.fill: parent
-                                radius: 6
-                                color: "#FFFFFF"
-                                antialiasing: true
-                                visible: false
-                                layer.enabled: true
-                                layer.smooth: true
+                                source: previewPopup.showVideoThumb ? mpv.currentPath : ""
+                                duration: mpv.duration
+                                targetTime: scrubberContainer.hoverSec
+                                active: previewPopup.shouldShow && previewPopup.showVideoThumb
                             }
 
-                            Item {
+                            // Subtle inner rim on preview frame
+                            Rectangle {
                                 anchors.fill: parent
-                                layer.enabled: true
-                                layer.smooth: true
-                                layer.effect: MultiEffect {
-                                    maskEnabled: true
-                                    maskSource: prevThumbMask
-                                    maskThresholdMin: 0.5
-                                    maskSpreadAtMin: 1.0
-                                }
-
-                                Rectangle {
-                                    anchors.fill: parent
-                                    color: "#090A0D"
-                                }
-
-                                Image {
-                                    anchors.fill: parent
-                                    source: scrubberContainer.previewSec >= 0
-                                        ? mediaLib.previewUrl(mpv.currentPath, scrubberContainer.previewSec)
-                                        : ""
-                                    fillMode: Image.PreserveAspectCrop
-                                    asynchronous: true
-                                    cache: true
-                                    smooth: true
-                                    mipmap: true
-                                }
+                                radius: 7
+                                color: "transparent"
+                                border.width: 1
+                                border.color: "#1EFFFFFF"
                             }
                         }
 
                         Text {
+                            visible: previewPopup.showVideoThumb && scrubberContainer.hoverChapterTitle.length > 0
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 4
+                            Layout.rightMargin: 4
+                            horizontalAlignment: Text.AlignHCenter
+                            text: scrubberContainer.hoverChapterTitle
+                            color: "#D8E0EA"
+                            font.family: Theme.fontBody
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
                             Layout.alignment: Qt.AlignHCenter
-                            text: mpv.formatTime(scrubberContainer.hoverFraction * mpv.duration)
-                            color: "#F2F4F8"
+                            text: mpv.formatTime(scrubberContainer.hoverSec)
+                            color: "#F5F7FA"
                             font.family: Theme.fontMono
                             font.pixelSize: 12
-                            font.weight: Font.Medium
+                            font.weight: Font.DemiBold
                         }
                     }
                 }
@@ -713,8 +719,8 @@ Item {
 
                     function updateFrac(mx) {
                         scrubberContainer.hoverFraction = Math.max(0.0, Math.min(1.0, mx / width))
-                        previewDebounce.restart()
                     }
+                    onEntered: updateFrac(mouseX)
                     onPressed: (mouse) => {
                         updateFrac(mouse.x)
                         if (mpv.duration > 0) mpv.seekAbsolute(scrubberContainer.hoverFraction * mpv.duration)

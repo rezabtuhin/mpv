@@ -86,6 +86,8 @@ qt_add_executable(mpv-desktop
     src/MpvVideoItem.cpp
     src/HeroVideoPlayer.h
     src/HeroVideoPlayer.cpp
+    src/SeekPreviewItem.h
+    src/SeekPreviewItem.cpp
     src/AudioWaveformItem.h
     src/AudioWaveformItem.cpp
     src/LyricsManager.h

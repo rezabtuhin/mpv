@@ -122,18 +122,20 @@ private:
         };
 
         if (mode == ThumbnailProvider::SeekPreview && seekSeconds >= 0) {
-            args << QStringLiteral("-ss") << QString::number(seekSeconds)
+            args << QStringLiteral("-noaccurate_seek")
+                 << QStringLiteral("-ss") << QString::number(seekSeconds)
                  << QStringLiteral("-i") << filePath
                  << QStringLiteral("-frames:v") << QStringLiteral("1")
-                 << QStringLiteral("-vf") << QStringLiteral("scale=260:-2")
+                 << QStringLiteral("-vf") << QStringLiteral("scale=280:-2,format=yuvj420p")
                  << QStringLiteral("-q:v") << QStringLiteral("5")
                  << cachedFile;
         } else {
             // Seek ~12s in for typical movies/videos; fallback to 0s if shorter
-            args << QStringLiteral("-ss") << QStringLiteral("12")
+            args << QStringLiteral("-noaccurate_seek")
+                 << QStringLiteral("-ss") << QStringLiteral("12")
                  << QStringLiteral("-i") << filePath
                  << QStringLiteral("-frames:v") << QStringLiteral("1")
-                 << QStringLiteral("-vf") << QStringLiteral("scale=480:-2")
+                 << QStringLiteral("-vf") << QStringLiteral("scale=480:-2,format=yuvj420p")
                  << QStringLiteral("-q:v") << QStringLiteral("4")
                  << cachedFile;
         }
@@ -148,10 +150,11 @@ private:
             QProcess retry;
             retry.start(QStringLiteral("ffmpeg"), {
                 QStringLiteral("-y"), QStringLiteral("-loglevel"), QStringLiteral("error"),
+                QStringLiteral("-noaccurate_seek"),
                 QStringLiteral("-ss"), QStringLiteral("0"),
                 QStringLiteral("-i"), filePath,
                 QStringLiteral("-frames:v"), QStringLiteral("1"),
-                QStringLiteral("-vf"), QStringLiteral("scale=480:-2"),
+                QStringLiteral("-vf"), QStringLiteral("scale=480:-2,format=yuvj420p"),
                 QStringLiteral("-q:v"), QStringLiteral("4"),
                 cachedFile
             });
@@ -263,10 +266,11 @@ QString ThumbnailProvider::ensureArtworkFilePath(const QString &filePath)
     QProcess proc;
     proc.start(QStringLiteral("ffmpeg"), {
         QStringLiteral("-y"), QStringLiteral("-loglevel"), QStringLiteral("error"),
+        QStringLiteral("-noaccurate_seek"),
         QStringLiteral("-ss"), QStringLiteral("12"),
         QStringLiteral("-i"), filePath,
         QStringLiteral("-frames:v"), QStringLiteral("1"),
-        QStringLiteral("-vf"), QStringLiteral("scale=480:-2"),
+        QStringLiteral("-vf"), QStringLiteral("scale=480:-2,format=yuvj420p"),
         QStringLiteral("-q:v"), QStringLiteral("4"),
         cachedFile
     });
@@ -277,10 +281,11 @@ QString ThumbnailProvider::ensureArtworkFilePath(const QString &filePath)
         QProcess retry;
         retry.start(QStringLiteral("ffmpeg"), {
             QStringLiteral("-y"), QStringLiteral("-loglevel"), QStringLiteral("error"),
+            QStringLiteral("-noaccurate_seek"),
             QStringLiteral("-ss"), QStringLiteral("0"),
             QStringLiteral("-i"), filePath,
             QStringLiteral("-frames:v"), QStringLiteral("1"),
-            QStringLiteral("-vf"), QStringLiteral("scale=480:-2"),
+            QStringLiteral("-vf"), QStringLiteral("scale=480:-2,format=yuvj420p"),
             QStringLiteral("-q:v"), QStringLiteral("4"),
             cachedFile
         });
