@@ -2,6 +2,7 @@
 
 #include <QColor>
 #include <QHash>
+#include <QMutex>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -10,6 +11,7 @@
 #include <QSqlDatabase>
 #include <atomic>
 #include <cstdint>
+#include <memory>
 
 class MediaLibrary : public QObject {
     Q_OBJECT
@@ -91,6 +93,10 @@ public:
 
     Q_INVOKABLE void recordProgress(const QString &path, const QString &title,
                                     double position, double duration, bool isVideo);
+    Q_INVOKABLE void saveProgressCheckpointAsync(const QString &path, const QString &title,
+                                                 double position, double duration, bool isVideo,
+                                                 const QVariantMap &state);
+    Q_INVOKABLE void refreshLibraryModelsIfDirty();
     Q_INVOKABLE void incrementPlayCount(const QString &path);
     Q_INVOKABLE bool toggleLike(const QString &path);
     Q_INVOKABLE bool isLiked(const QString &path) const;
@@ -164,6 +170,10 @@ private:
 
     QString m_dbPath;
     QSqlDatabase m_db;
+    std::shared_ptr<std::atomic<bool>> m_alive;
+    std::shared_ptr<std::atomic<uint64_t>> m_persistSeq;
+    std::shared_ptr<QMutex> m_writeMutex;
+    bool m_modelsDirty = false;
     std::atomic<bool> m_scanning{false};
     std::atomic<bool> m_cancelScan{false};
 

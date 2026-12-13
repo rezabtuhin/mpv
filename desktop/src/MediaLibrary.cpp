@@ -343,6 +343,9 @@ MediaLibrary::AdaptivePalette MediaLibrary::extractAdaptivePalette(const QImage 
 
 MediaLibrary::MediaLibrary(QObject *parent)
     : QObject(parent)
+    , m_alive(std::make_shared<std::atomic<bool>>(true))
+    , m_persistSeq(std::make_shared<std::atomic<uint64_t>>(0))
+    , m_writeMutex(std::make_shared<QMutex>())
 {
     if (initDatabase()) {
         seedDefaultFolders();
@@ -357,6 +360,10 @@ MediaLibrary::MediaLibrary(QObject *parent)
 MediaLibrary::~MediaLibrary()
 {
     m_cancelScan.store(true);
+    if (m_alive) m_alive->store(false);
+    if (m_persistSeq) m_persistSeq->fetch_add(1);
+    // Ensure any in-flight background WAL checkpoint finishes cleanly before closing DB
+    QMutexLocker writeLock(m_writeMutex.get());
     if (m_db.isOpen()) {
         m_db.close();
     }
@@ -383,6 +390,7 @@ bool MediaLibrary::initDatabase()
 
     QSqlQuery q(m_db);
     q.exec(QStringLiteral("PRAGMA journal_mode=WAL"));
+    q.exec(QStringLiteral("PRAGMA synchronous=NORMAL"));
     q.exec(QStringLiteral("PRAGMA busy_timeout=5000"));
     q.exec(QStringLiteral("PRAGMA foreign_keys=ON"));
 
@@ -882,29 +890,158 @@ void MediaLibrary::recordProgress(const QString &path, const QString &title,
                                  : (isAudioFile(clean) ? QStringLiteral("music") : QStringLiteral("video"));
     const QString displayTitle = !title.isEmpty() ? title : cleanTitleFromFilename(fi.fileName());
 
-    QSqlQuery q(m_db);
-    q.prepare(QStringLiteral(
-        "INSERT INTO media_items(path, title, file_name, dir_path, kind, duration, file_size, mtime, last_position, last_played, play_count, added_at) "
-        "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?) "
-        "ON CONFLICT(path) DO UPDATE SET "
-        "  title = CASE WHEN media_items.title = '' THEN excluded.title ELSE media_items.title END, "
-        "  duration = CASE WHEN excluded.duration > 0 THEN excluded.duration ELSE media_items.duration END, "
-        "  last_position = excluded.last_position, "
-        "  last_played = excluded.last_played"
-    ));
-    q.addBindValue(clean);
-    q.addBindValue(displayTitle);
-    q.addBindValue(fi.fileName());
-    q.addBindValue(QDir::cleanPath(fi.absolutePath()));
-    q.addBindValue(kind);
-    q.addBindValue(duration);
-    q.addBindValue(fi.exists() ? fi.size() : 0);
-    q.addBindValue(fi.exists() ? fi.lastModified().toSecsSinceEpoch() : 0);
-    q.addBindValue(position);
-    q.addBindValue(now);
-    q.addBindValue(now);
-    q.exec();
+    m_persistSeq->fetch_add(1);
+    {
+        QMutexLocker writeLock(m_writeMutex.get());
+        QSqlQuery q(m_db);
+        q.prepare(QStringLiteral(
+            "INSERT INTO media_items(path, title, file_name, dir_path, kind, duration, file_size, mtime, last_position, last_played, play_count, added_at) "
+            "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?) "
+            "ON CONFLICT(path) DO UPDATE SET "
+            "  title = CASE WHEN media_items.title = '' THEN excluded.title ELSE media_items.title END, "
+            "  duration = CASE WHEN excluded.duration > 0 THEN excluded.duration ELSE media_items.duration END, "
+            "  last_position = excluded.last_position, "
+            "  last_played = excluded.last_played"
+        ));
+        q.addBindValue(clean);
+        q.addBindValue(displayTitle);
+        q.addBindValue(fi.fileName());
+        q.addBindValue(QDir::cleanPath(fi.absolutePath()));
+        q.addBindValue(kind);
+        q.addBindValue(duration);
+        q.addBindValue(fi.exists() ? fi.size() : 0);
+        q.addBindValue(fi.exists() ? fi.lastModified().toSecsSinceEpoch() : 0);
+        q.addBindValue(position);
+        q.addBindValue(now);
+        q.addBindValue(now);
+        q.exec();
+    }
 
+    // Update in-memory index immediately without triggering a full-library QML rebuild during playback
+    auto it = m_mediaIndex.find(clean);
+    if (it != m_mediaIndex.end()) {
+        const double dur = duration > 0.0 ? duration : it.value().value(QStringLiteral("duration")).toDouble();
+        it.value().insert(QStringLiteral("lastPosition"), position);
+        it.value().insert(QStringLiteral("lastPositionText"), MpvController::formatTime(position));
+        it.value().insert(QStringLiteral("progress"), (dur > 1.0 && position > 0.0) ? qBound(0.0, position / dur, 1.0) : 0.0);
+        it.value().insert(QStringLiteral("lastPlayed"), now);
+    }
+    m_modelsDirty = true;
+}
+
+void MediaLibrary::saveProgressCheckpointAsync(const QString &path, const QString &title,
+                                               double position, double duration, bool isVideo,
+                                               const QVariantMap &state)
+{
+    if (path.isEmpty() || m_dbPath.isEmpty()) return;
+
+    const bool isNetwork = path.contains(QStringLiteral("://")) && !path.startsWith(QStringLiteral("file://"));
+    const QString key = normalizeMediaKey(path);
+    if (key.isEmpty()) return;
+
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    const QByteArray stateJson = state.isEmpty()
+        ? QByteArray()
+        : QJsonDocument::fromVariant(state).toJson(QJsonDocument::Compact);
+
+    QString fileName;
+    QString dirPath;
+    QString kind;
+    QString displayTitle = title;
+    qint64 fileSize = 0;
+    qint64 mtime = 0;
+
+    if (!isNetwork) {
+        const QFileInfo fi(key);
+        fileName = fi.fileName();
+        dirPath = QDir::cleanPath(fi.absolutePath());
+        kind = isVideo ? QStringLiteral("video")
+                       : (isAudioFile(key) ? QStringLiteral("music") : QStringLiteral("video"));
+        if (displayTitle.isEmpty()) displayTitle = cleanTitleFromFilename(fileName);
+        if (fi.exists()) {
+            fileSize = fi.size();
+            mtime = fi.lastModified().toSecsSinceEpoch();
+        }
+
+        auto it = m_mediaIndex.find(key);
+        if (it != m_mediaIndex.end()) {
+            const double dur = duration > 0.0 ? duration : it.value().value(QStringLiteral("duration")).toDouble();
+            it.value().insert(QStringLiteral("lastPosition"), position);
+            it.value().insert(QStringLiteral("lastPositionText"), MpvController::formatTime(position));
+            it.value().insert(QStringLiteral("progress"), (dur > 1.0 && position > 0.0) ? qBound(0.0, position / dur, 1.0) : 0.0);
+            it.value().insert(QStringLiteral("lastPlayed"), now);
+        }
+        m_modelsDirty = true;
+    }
+
+    const uint64_t mySeq = m_persistSeq->fetch_add(1) + 1;
+    const QString dbPath = m_dbPath;
+    auto alive = m_alive;
+    auto seqPtr = m_persistSeq;
+    auto mtx = m_writeMutex;
+
+    auto future = QtConcurrent::run([=]() {
+        QMutexLocker lock(mtx.get());
+        if (!alive->load() || seqPtr->load() != mySeq) return;
+
+        const QString connName = QStringLiteral("mpv_desktop_ckpt_%1").arg(mySeq);
+        {
+            QSqlDatabase wdb = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connName);
+            wdb.setDatabaseName(dbPath);
+            if (wdb.open()) {
+                QSqlQuery pragma(wdb);
+                pragma.exec(QStringLiteral("PRAGMA journal_mode=WAL"));
+                pragma.exec(QStringLiteral("PRAGMA synchronous=NORMAL"));
+                pragma.exec(QStringLiteral("PRAGMA busy_timeout=2000"));
+
+                wdb.transaction();
+                if (!isNetwork && duration > 1.0 && position > 0.5) {
+                    QSqlQuery q(wdb);
+                    q.prepare(QStringLiteral(
+                        "INSERT INTO media_items(path, title, file_name, dir_path, kind, duration, file_size, mtime, last_position, last_played, play_count, added_at) "
+                        "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?) "
+                        "ON CONFLICT(path) DO UPDATE SET "
+                        "  title = CASE WHEN media_items.title = '' THEN excluded.title ELSE media_items.title END, "
+                        "  duration = CASE WHEN excluded.duration > 0 THEN excluded.duration ELSE media_items.duration END, "
+                        "  last_position = excluded.last_position, "
+                        "  last_played = excluded.last_played"
+                    ));
+                    q.addBindValue(key);
+                    q.addBindValue(displayTitle);
+                    q.addBindValue(fileName);
+                    q.addBindValue(dirPath);
+                    q.addBindValue(kind);
+                    q.addBindValue(duration);
+                    q.addBindValue(fileSize);
+                    q.addBindValue(mtime);
+                    q.addBindValue(position);
+                    q.addBindValue(now);
+                    q.addBindValue(now);
+                    q.exec();
+                }
+                if (!stateJson.isEmpty()) {
+                    QSqlQuery sq(wdb);
+                    sq.prepare(QStringLiteral(
+                        "INSERT INTO playback_states(path, state_json, updated_at) VALUES(?, ?, ?) "
+                        "ON CONFLICT(path) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at"
+                    ));
+                    sq.addBindValue(key);
+                    sq.addBindValue(QString::fromUtf8(stateJson));
+                    sq.addBindValue(now);
+                    sq.exec();
+                }
+                wdb.commit();
+                wdb.close();
+            }
+        }
+        QSqlDatabase::removeDatabase(connName);
+    });
+    Q_UNUSED(future);
+}
+
+void MediaLibrary::refreshLibraryModelsIfDirty()
+{
+    if (!m_modelsDirty) return;
     reloadAllModels();
 }
 
@@ -1011,6 +1148,8 @@ void MediaLibrary::savePlaybackState(const QString &path, const QVariantMap &sta
     const QByteArray json = QJsonDocument::fromVariant(state).toJson(QJsonDocument::Compact);
     if (json.isEmpty()) return;
 
+    m_persistSeq->fetch_add(1);
+    QMutexLocker writeLock(m_writeMutex.get());
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral(
         "INSERT INTO playback_states(path, state_json, updated_at) VALUES(?, ?, ?) "
@@ -1144,15 +1283,19 @@ double MediaLibrary::savedPositionFor(const QString &path) const
 void MediaLibrary::removeFromRecent(const QString &path)
 {
     const QString key = normalizeMediaKey(path);
-    QSqlQuery q(m_db);
-    q.prepare(QStringLiteral("UPDATE media_items SET last_played = 0, last_position = 0 WHERE path = ?"));
-    q.addBindValue(key);
-    q.exec();
+    m_persistSeq->fetch_add(1);
+    {
+        QMutexLocker writeLock(m_writeMutex.get());
+        QSqlQuery q(m_db);
+        q.prepare(QStringLiteral("UPDATE media_items SET last_played = 0, last_position = 0 WHERE path = ?"));
+        q.addBindValue(key);
+        q.exec();
 
-    QSqlQuery del(m_db);
-    del.prepare(QStringLiteral("DELETE FROM playback_states WHERE path = ?"));
-    del.addBindValue(key);
-    del.exec();
+        QSqlQuery del(m_db);
+        del.prepare(QStringLiteral("DELETE FROM playback_states WHERE path = ?"));
+        del.addBindValue(key);
+        del.exec();
+    }
 
     reloadAllModels();
 }
@@ -1224,6 +1367,8 @@ QVariantMap MediaLibrary::deleteMediaFile(const QString &path, bool permanent)
     }
 
     if (m_db.isOpen()) {
+        m_persistSeq->fetch_add(1);
+        QMutexLocker writeLock(m_writeMutex.get());
         QSqlQuery delItem(m_db);
         delItem.prepare(QStringLiteral("DELETE FROM media_items WHERE path = ?"));
         delItem.addBindValue(clean);
@@ -1898,6 +2043,7 @@ void MediaLibrary::updateAlbumPalette(const QString &path)
 void MediaLibrary::reloadAllModels()
 {
     if (!m_db.isOpen()) return;
+    m_modelsDirty = false;
 
     const QString like = QStringLiteral("%") + m_searchQuery.trimmed() + QStringLiteral("%");
     const bool hasFilter = !m_searchQuery.trimmed().isEmpty();

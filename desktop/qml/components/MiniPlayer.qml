@@ -10,6 +10,7 @@ Item {
     signal fullscreenRequested()
 
     height: Theme.miniPlayerHeight
+    readonly property bool liveVisible: visible && opacity > 0.01
 
     // Deep diffused macOS Liquid Glass elevation shadow (videoSlot stays mathematically locked at x=12, y=12)
     MultiEffect {
@@ -231,7 +232,9 @@ Item {
                     }
 
                     Text {
-                        text: mpv.formatTime(mpv.position) + " / " + mpv.formatTime(parent.effectiveDuration)
+                        text: root.liveVisible
+                            ? (mpv.formatTime(mpv.position) + " / " + mpv.formatTime(parent.effectiveDuration))
+                            : ""
                         color: Theme.muted
                         font.family: Theme.fontMono
                         font.pixelSize: 11
@@ -259,7 +262,7 @@ Item {
                             anchors.bottom: parent.bottom
                             radius: parent.radius
                             color: Theme.accent
-                            width: mpv.duration > 0
+                            width: (root.liveVisible && mpv.duration > 0)
                                 ? parent.width * Math.min(1.0, Math.max(0.0, mpv.position / mpv.duration))
                                 : 0
                         }
@@ -275,7 +278,7 @@ Item {
                         border.color: Theme.isDark ? "#40000000" : Theme.accent
                         anchors.verticalCenter: parent.verticalCenter
                         x: Math.max(0, Math.min(parent.width - width,
-                            (mpv.duration > 0 ? (mpv.position / mpv.duration) : 0) * parent.width - width / 2))
+                            ((root.liveVisible && mpv.duration > 0) ? (mpv.position / mpv.duration) : 0) * parent.width - width / 2))
                     }
 
                     MouseArea {

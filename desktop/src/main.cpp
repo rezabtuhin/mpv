@@ -102,6 +102,14 @@ int main(int argc, char *argv[])
 
     QObject::connect(&mpv, &MpvController::playbackProgress,
                      &library, &MediaLibrary::recordProgress);
+    QObject::connect(&mpv, &MpvController::playbackProgressCheckpoint,
+                     &library, &MediaLibrary::saveProgressCheckpointAsync);
+    QObject::connect(&mpv, &MpvController::pausedChanged, &library, [&]() {
+        if (mpv.paused()) library.refreshLibraryModelsIfDirty();
+    });
+    QObject::connect(&mpv, &MpvController::idleActiveChanged, &library, [&]() {
+        if (mpv.idleActive()) library.refreshLibraryModelsIfDirty();
+    });
     QObject::connect(&mpv, &MpvController::audioPlayCounted,
                      &library, &MediaLibrary::incrementPlayCount);
     QObject::connect(&mpv, &MpvController::playbackStateUpdated,

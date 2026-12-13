@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QQuickFramebufferObject>
+#include <atomic>
 
 class MpvController;
 
@@ -20,6 +21,7 @@ public:
 
     Renderer *createRenderer() const override;
     void markRenderReady();
+    void requestRenderUpdate();
 
 signals:
     void controllerChanged();
@@ -32,4 +34,5 @@ private slots:
 private:
     MpvController *m_controller = nullptr;
     bool m_renderReady = false;
+    std::atomic<bool> m_updatePending{false};
 };

@@ -63,6 +63,8 @@ public:
         auto *fbo = framebufferObject();
         if (!fbo) return;
 
+        mpv_render_context_update(m_renderCtx);
+
         m_window->beginExternalCommands();
 
         mpv_opengl_fbo mpfbo{
@@ -72,10 +74,12 @@ public:
             0
         };
         int flipY = 0;
+        int blockForTargetTime = 0;
 
         mpv_render_param params[] = {
             {MPV_RENDER_PARAM_OPENGL_FBO, &mpfbo},
             {MPV_RENDER_PARAM_FLIP_Y, &flipY},
+            {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &blockForTargetTime},
             {MPV_RENDER_PARAM_INVALID, nullptr}
         };
 
@@ -88,7 +92,7 @@ private:
     static void onMpvRenderUpdate(void *ctx)
     {
         auto *item = static_cast<MpvVideoItem *>(ctx);
-        emit item->renderUpdateRequested();
+        item->requestRenderUpdate();
     }
 
     void initRenderContext()
@@ -166,7 +170,15 @@ void MpvVideoItem::markRenderReady()
     }
 }
 
+void MpvVideoItem::requestRenderUpdate()
+{
+    if (!m_updatePending.exchange(true, std::memory_order_acq_rel)) {
+        emit renderUpdateRequested();
+    }
+}
+
 void MpvVideoItem::doUpdate()
 {
+    m_updatePending.store(false, std::memory_order_release);
     update();
 }

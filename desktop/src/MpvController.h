@@ -8,6 +8,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <QElapsedTimer>
+#include <atomic>
 #include <functional>
 
 #include <mpv/client.h>
@@ -251,6 +252,7 @@ signals:
 
     void toastMessage(const QString &message);
     void playbackProgress(const QString &path, const QString &title, double position, double duration, bool isVideo);
+    void playbackProgressCheckpoint(const QString &path, const QString &title, double position, double duration, bool isVideo, const QVariantMap &state);
     void audioPlayCounted(const QString &path);
     void playbackStateUpdated(const QString &path, const QVariantMap &state);
     void sessionQueueUpdated(const QStringList &paths, int currentIndex, bool shuffled, const QString &loopMode);
@@ -278,6 +280,7 @@ private:
     QVariantMap capturePlaybackState(bool queryLiveTime = false);
     void savePlaybackStateNow(bool queryLiveTime = false);
     void emitProgressNow();
+    void emitProgressCheckpoint();
     static QVariant nodeToVariant(const mpv_node *node);
 
     mpv_handle *m_mpv = nullptr;
@@ -356,5 +359,8 @@ private:
     QString m_mpvVersion;
 
     QElapsedTimer m_progressTimer;
+    QElapsedTimer m_posEmitTimer;
+    double m_lastEmittedPosition = -1.0;
+    std::atomic<bool> m_wakeupPending{false};
     QSet<QString> m_deletedPathsSuppress;
 };

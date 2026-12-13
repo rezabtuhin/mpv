@@ -46,7 +46,12 @@ Window {
     }
 
     onWinRadiusChanged: syncWindowBlur()
-    onTheaterModeChanged: syncWindowBlur()
+    onTheaterModeChanged: {
+        syncWindowBlur()
+        if (!theaterMode) {
+            mediaLib.refreshLibraryModelsIfDirty()
+        }
+    }
 
     property int lastNormalWidth: appSettings.windowWidth
     property int lastNormalHeight: appSettings.windowHeight

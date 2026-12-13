@@ -437,8 +437,9 @@ Item {
                 property real hoverFraction: 0.0
                 property int previewSec: -1
                 readonly property bool interactive: scrubArea.containsMouse || scrubArea.pressed
+                readonly property bool positionActive: root.visible && (root.isAudioMode || bottomOverlay.visible)
                 readonly property real trackCenterY: height - 15
-                readonly property real progressFrac: mpv.duration > 0
+                readonly property real progressFrac: (positionActive && mpv.duration > 0)
                     ? Math.min(1.0, Math.max(0.0, mpv.position / mpv.duration))
                     : 0.0
                 readonly property real thumbCenterX: progressFrac * width
@@ -604,8 +605,8 @@ Item {
                     anchors.fill: parent
                     visible: root.isAudioMode && mpv.duration > 0
                     mediaPath: root.isAudioMode ? mpv.currentPath : ""
-                    position: mpv.position
-                    duration: mpv.duration
+                    position: root.isAudioMode ? mpv.position : 0.0
+                    duration: root.isAudioMode ? mpv.duration : 0.0
                     progress: scrubberContainer.progressFrac
                     playing: root.isAudioMode && root.visible && !mpv.paused && mpv.hasMedia
                     color1: root.seekAccent
@@ -688,7 +689,7 @@ Item {
                     visible: !root.isAudioMode && mpv.duration > 0 && opacity > 0.01
                     opacity: !previewPopup.shouldShow ? 1.0 : 0.0
                     Behavior on opacity { NumberAnimation { duration: 120 } }
-                    text: mpv.formatTime(mpv.position)
+                    text: scrubberContainer.positionActive ? mpv.formatTime(mpv.position) : ""
                     color: "#F5FFFFFF"
                     font.family: Theme.fontBody
                     font.pixelSize: 13
@@ -902,7 +903,9 @@ Item {
                         ? mpv.duration
                         : (mpv.currentPath.length > 0 ? (mediaLib.mediaInfoFor(mpv.currentPath).duration || 0) : 0)
                     Layout.leftMargin: 10
-                    text: mpv.formatTime(mpv.position) + " / " + mpv.formatTime(effectiveDuration)
+                    text: scrubberContainer.positionActive
+                        ? (mpv.formatTime(mpv.position) + " / " + mpv.formatTime(effectiveDuration))
+                        : ""
                     color: "#F2F4F8"
                     font.family: Theme.fontMono
                     font.pixelSize: 15

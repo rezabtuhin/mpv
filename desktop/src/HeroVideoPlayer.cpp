@@ -124,6 +124,8 @@ public:
         auto *fbo = framebufferObject();
         if (!fbo) return;
 
+        mpv_render_context_update(m_renderCtx);
+
         m_window->beginExternalCommands();
 
         mpv_opengl_fbo mpfbo{
@@ -133,10 +135,12 @@ public:
             0
         };
         int flipY = 0;
+        int blockForTargetTime = 0;
 
         mpv_render_param params[] = {
             {MPV_RENDER_PARAM_OPENGL_FBO, &mpfbo},
             {MPV_RENDER_PARAM_FLIP_Y, &flipY},
+            {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &blockForTargetTime},
             {MPV_RENDER_PARAM_INVALID, nullptr}
         };
 
@@ -171,6 +175,7 @@ private:
 
         // Ultra-lightweight silent preview configuration (zero audio/PulseAudio/MPRIS footprint!)
         mpv_set_option_string(m_mpv, "vo", "libmpv");
+        mpv_set_option_string(m_mpv, "video-timing-offset", "0");
         mpv_set_option_string(m_mpv, "ao", "null");
         mpv_set_option_string(m_mpv, "audio", "no");
         mpv_set_option_string(m_mpv, "aid", "no");

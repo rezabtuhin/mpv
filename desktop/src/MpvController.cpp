@@ -112,6 +112,7 @@ MpvController::MpvController(double initialVolume, bool initialMuted, QObject *p
     mpv_set_option_string(m_mpv, "terminal", "no");
     mpv_set_option_string(m_mpv, "msg-level", "all=warn");
     mpv_set_option_string(m_mpv, "vo", "libmpv");
+    mpv_set_option_string(m_mpv, "video-timing-offset", "0");
     mpv_set_option_string(m_mpv, "idle", "yes");
     mpv_set_option_string(m_mpv, "keep-open", "yes");
     mpv_set_option_string(m_mpv, "osc", "no");
@@ -197,6 +198,7 @@ MpvController::MpvController(double initialVolume, bool initialMuted, QObject *p
 
     mpv_set_wakeup_callback(m_mpv, &MpvController::onMpvWakeup, this);
     m_progressTimer.start();
+    m_posEmitTimer.start();
 }
 
 MpvController::~MpvController()
@@ -227,11 +229,14 @@ void MpvController::setResumeEnabled(bool enabled)
 void MpvController::onMpvWakeup(void *ctx)
 {
     auto *self = static_cast<MpvController *>(ctx);
-    emit self->mpvEventsPending();
+    if (!self->m_wakeupPending.exchange(true, std::memory_order_acq_rel)) {
+        emit self->mpvEventsPending();
+    }
 }
 
 void MpvController::processMpvEvents()
 {
+    m_wakeupPending.store(false, std::memory_order_release);
     while (m_mpv) {
         mpv_event *ev = mpv_wait_event(m_mpv, 0);
         if (!ev || ev->event_id == MPV_EVENT_NONE) {
@@ -270,9 +275,11 @@ void MpvController::processMpvEvents()
             m_playCountAccumSec = 0.0;
             m_playCountLastPos = m_position;
             m_playCountedForTrack = false;
+            m_lastEmittedPosition = -1.0;
+            m_posEmitTimer.restart();
             emit hasMediaChanged();
-            emitProgressNow();
-            savePlaybackStateNow(true);
+            emit positionChanged();
+            emitProgressCheckpoint();
             emitSessionQueueNow();
             break;
         case MPV_EVENT_END_FILE:
@@ -324,7 +331,16 @@ void MpvController::handlePropertyChange(uint64_t propId, mpv_event_property *pr
             double val = *static_cast<double *>(prop->data);
             if (!qFuzzyCompare(m_position, val)) {
                 m_position = val;
-                emit positionChanged();
+
+                // Throttle high-frequency frame-rate time-pos emissions to keep the GUI thread idle
+                // during smooth video playback (~5 Hz video, ~30 Hz audio for karaoke/waveform, instant on seek/pause).
+                const bool jumped = (m_lastEmittedPosition < 0.0) || (qAbs(val - m_lastEmittedPosition) >= 0.45);
+                const qint64 minIntervalMs = m_hasVideo ? 200 : 33;
+                if (jumped || m_paused || !m_fileLoaded || m_posEmitTimer.elapsed() >= minIntervalMs) {
+                    m_lastEmittedPosition = val;
+                    m_posEmitTimer.restart();
+                    emit positionChanged();
+                }
 
                 // Genuine audio-only play count: accumulate real contiguous listening seconds
                 // (never double-counts pauses/seeks; resets cleanly if track loops back to start)
@@ -353,13 +369,14 @@ void MpvController::handlePropertyChange(uint64_t propId, mpv_event_property *pr
                     m_playCountLastPos = val;
                 }
 
-                if (m_fileLoaded && m_progressTimer.elapsed() >= 3000) {
-                    emitProgressNow();
+                if (m_fileLoaded && m_progressTimer.elapsed() >= 10000) {
+                    emitProgressCheckpoint();
                 }
             }
         } else if (prop->format == MPV_FORMAT_NONE) {
             if (!m_fileLoaded) {
                 m_position = 0.0;
+                m_lastEmittedPosition = -1.0;
                 emit positionChanged();
             }
         }
@@ -611,7 +628,8 @@ void MpvController::handlePropertyChange(uint64_t propId, mpv_event_property *pr
         if (prop->format == MPV_FORMAT_DOUBLE) {
             const double bps = *static_cast<double *>(prop->data);
             const int kbps = bps > 500.0 ? static_cast<int>(qRound(bps / 1000.0)) : 0;
-            if (kbps > 0 && m_audioBitrateKbps != kbps) {
+            // Suppress frequent VBR audio-bitrate signal churn during video playback (HUD badge is Audio-only)
+            if (kbps > 0 && (m_audioBitrateKbps == 0 || (!m_hasVideo && qAbs(m_audioBitrateKbps - kbps) >= 4))) {
                 m_audioBitrateKbps = kbps;
                 emit techInfoChanged();
             }
@@ -1453,6 +1471,17 @@ void MpvController::emitProgressNow()
         emit playbackProgress(m_currentPath, mediaTitle(), m_position, m_duration, m_hasVideo);
     }
     emit playbackStateUpdated(m_currentPath, capturePlaybackState(false));
+}
+
+void MpvController::emitProgressCheckpoint()
+{
+    m_progressTimer.restart();
+    if (!m_fileLoaded || m_restoringFile || m_currentPath.isEmpty()) return;
+    const QString key = normalizeMediaKey(m_currentPath);
+    if (m_deletedPathsSuppress.contains(key)) return;
+    if (!key.contains(QStringLiteral("://")) && !QFileInfo::exists(key)) return;
+    emit playbackProgressCheckpoint(m_currentPath, mediaTitle(), m_position, m_duration,
+                                    m_hasVideo, capturePlaybackState(false));
 }
 
 QString MpvController::mediaTitle() const
