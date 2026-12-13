@@ -7,7 +7,6 @@ import QtQuick.Shapes
 Item {
     id: root
     property string rightPane: "lyrics" // "lyrics" | "queue" | "none"
-    property bool drawerOpen: false
     readonly property bool hasRightPane: rightPane === "lyrics" || rightPane === "queue"
 
     signal requestRightPane(string pane)
@@ -29,7 +28,7 @@ Item {
     readonly property string displayAlbum: mpv.album || trackMeta.album || ""
     readonly property bool animateAmbient: root.visible && !mpv.paused
 
-    property real usableWidth: Math.max(400, width - (drawerOpen ? 356 : 0))
+    property real usableWidth: Math.max(400, width)
     readonly property real topSafe: Theme.titleBarHeight + 18
     readonly property real bottomSafe: 146
     readonly property real stageHeight: Math.max(260, height - topSafe - bottomSafe)

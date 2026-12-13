@@ -271,11 +271,18 @@ SmoothScrollView {
                     readonly property int cols: Math.max(3, Math.floor((mainCol.width + 16) / 210))
                     width: Math.floor((mainCol.width - (cols - 1) * 16) / cols)
                     square: true
+                    separatePlayButton: true
                     title: modelData.name
                     subtitle: modelData.count === 1 ? "1 item" : (modelData.count + " items")
                     badge: String(modelData.count)
                     thumbSource: modelData.thumbUrl
                     onClicked: root.openPlaylist(modelData.id, modelData.name)
+                    onPlayClicked: {
+                        var items = mediaLib.getPlaylistEntries(modelData.id)
+                        var paths = []
+                        for (var i = 0; i < items.length; ++i) paths.push(items[i].path)
+                        if (paths.length > 0) root.playTracks(paths, 0)
+                    }
                 }
             }
         }

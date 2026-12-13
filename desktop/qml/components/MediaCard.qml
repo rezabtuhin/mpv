@@ -12,12 +12,14 @@ Item {
     property bool square: false
     property bool isFolder: false
     property bool isPlaying: false
+    property bool separatePlayButton: false
 
     signal clicked()
+    signal playClicked()
     signal queueClicked()
 
     readonly property real mediaHeight: square ? width : Math.round(width * 9 / 16)
-    readonly property bool hovered: cardArea.containsMouse || queueBtnArea.containsMouse
+    readonly property bool hovered: cardArea.containsMouse || (separatePlayButton && playBtnArea.containsMouse)
     implicitWidth: square ? 176 : 244
     implicitHeight: mediaHeight + 52
 
@@ -105,14 +107,18 @@ Item {
                     Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
 
                     Rectangle {
+                        id: playCircle
                         anchors.centerIn: parent
                         width: 46
                         height: 46
                         radius: 23
-                        color: Theme.accent
+                        color: (root.separatePlayButton && playBtnArea.containsMouse) ? Theme.accentHover : Theme.accent
                         border.width: 1
                         border.color: "#44FFFFFF"
-                        scale: cardArea.pressed ? 0.90 : (root.hovered ? 1.0 : 0.84)
+                        scale: (cardArea.pressed || (root.separatePlayButton && playBtnArea.pressed))
+                            ? 0.90
+                            : ((root.separatePlayButton && playBtnArea.containsMouse) ? 1.08 : (root.hovered ? 1.0 : 0.84))
+                        Behavior on color { ColorAnimation { duration: 110 } }
                         Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
 
                         IconGlyph {
@@ -122,6 +128,18 @@ Item {
                             width: 18
                             height: 18
                             color: Theme.onAccent
+                        }
+
+                        MouseArea {
+                            id: playBtnArea
+                            anchors.fill: parent
+                            enabled: root.separatePlayButton
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: (mouse) => {
+                                mouse.accepted = true
+                                root.playClicked()
+                            }
                         }
                     }
                 }
@@ -171,45 +189,6 @@ Item {
                         radius: 2
                         width: parent.width * Math.min(1.0, Math.max(0.0, root.progress))
                         color: Theme.accent
-                    }
-                }
-            }
-
-            // Frosted circular Queue quick-add button on hover (top-right, non-folder)
-            Rectangle {
-                visible: !root.isFolder && opacity > 0.01
-                opacity: root.hovered ? 1.0 : 0.0
-                scale: queueBtnArea.pressed ? 0.90 : 1.0
-                Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
-                Behavior on scale { NumberAnimation { duration: 90 } }
-                anchors.top: parent.top
-                anchors.right: parent.right
-                anchors.margins: 8
-                width: 28
-                height: 28
-                radius: 14
-                z: 9
-                color: queueBtnArea.containsMouse ? "#DD282B34" : "#B814161B"
-                border.width: 1
-                border.color: "#28FFFFFF"
-                Behavior on color { ColorAnimation { duration: 100 } }
-
-                IconGlyph {
-                    anchors.centerIn: parent
-                    name: "plus"
-                    width: 14
-                    height: 14
-                    color: "#FFFFFF"
-                }
-
-                MouseArea {
-                    id: queueBtnArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: (mouse) => {
-                        mouse.accepted = true
-                        root.queueClicked()
                     }
                 }
             }

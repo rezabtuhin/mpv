@@ -112,8 +112,6 @@ Window {
     property bool theaterMode: false
     property real theaterProgress: theaterMode ? 1.0 : 0.0
     readonly property bool theaterAnimating: theaterProgress > 0.001 && theaterProgress < 0.999
-    property bool drawerOpen: false
-    property string activeDrawerTab: "tracks"
     property string audioRightPane: "lyrics"
     property string lastLyricsPath: ""
     property string pendingFolderKind: "video"
@@ -138,7 +136,7 @@ Window {
 
     function leaveTheater() {
         windowHelper.exitFullscreen(appWindow)
-        drawerOpen = false
+        playerHud.closePopover()
         theaterMode = false
     }
 
@@ -263,9 +261,6 @@ Window {
             if (mpv.hasMedia && !mpv.hasVideo) {
                 if (mpv.currentPath.length > 0) {
                     mediaLib.updateAlbumPalette(mpv.currentPath)
-                }
-                if (appWindow.drawerOpen && appWindow.activeDrawerTab !== "speed") {
-                    appWindow.drawerOpen = false
                 }
             }
             appWindow.scheduleLyricsSync()
@@ -651,7 +646,7 @@ Window {
     }
 
     // =========================================================================
-    // LAYER 3: NETFLIX-STYLE THEATER HUD & SLIDE-OVER DRAWER
+    // LAYER 3: NETFLIX-STYLE THEATER HUD & NON-MODAL FLOATING POPOVERS
     // =========================================================================
     PlayerHud {
         id: playerHud
@@ -662,43 +657,12 @@ Window {
             ? Math.max(0.0, Math.min(1.0, (appWindow.theaterProgress - 0.30) / 0.70))
             : appWindow.theaterProgress
         targetWindow: appWindow
-        drawerOpen: appWindow.drawerOpen
-        activeDrawerTab: appWindow.activeDrawerTab
         audioRightPane: appWindow.audioRightPane
 
         onBackToLibrary: appWindow.leaveTheater()
         onToggleFullscreen: appWindow.toggleFullscreenMode()
         onSetAudioRightPane: (pane) => appWindow.audioRightPane = pane
-        onOpenDrawer: (tab) => {
-            if (appWindow.drawerOpen && appWindow.activeDrawerTab === tab) {
-                appWindow.drawerOpen = false
-            } else {
-                appWindow.activeDrawerTab = tab
-                appWindow.drawerOpen = true
-            }
-            wakeHud()
-        }
-        onCloseDrawer: appWindow.drawerOpen = false
         onLoadSubtitleRequested: openSubtitleDialog.open()
-    }
-
-    TrackDrawer {
-        id: trackDrawer
-        z: 25
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        anchors.right: parent.right
-        anchors.rightMargin: (appWindow.theaterMode && appWindow.drawerOpen) ? 0 : -width
-        visible: appWindow.theaterMode && (anchors.rightMargin > -width)
-        activeTab: appWindow.activeDrawerTab
-
-        Behavior on anchors.rightMargin {
-            NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
-        }
-
-        onTabSelected: (tab) => appWindow.activeDrawerTab = tab
-        onCloseRequested: appWindow.drawerOpen = false
-        onLoadSubtitleClicked: openSubtitleDialog.open()
     }
 
     // =========================================================================
@@ -742,8 +706,7 @@ Window {
         function onEscapeRequested() {
             if (commandPalette.opened) commandPalette.close()
             else if (settingsModal.opened) settingsModal.handleEscape()
-            else if (playerHud.speedPopoverOpen) playerHud.speedPopoverOpen = false
-            else if (appWindow.drawerOpen) appWindow.drawerOpen = false
+            else if (playerHud.hasOpenPopover) playerHud.closePopover()
             else if (windowHelper.isFullscreen(appWindow)) appWindow.exitFullscreen()
             else if (appWindow.theaterMode) appWindow.leaveTheater()
         }
@@ -764,13 +727,7 @@ Window {
         function onOpenUrlRequested() { openUrlDialog.open() }
         function onOpenTracksDrawerRequested() {
             if (!appWindow.theaterMode || !mpv.hasVideo) return
-            if (appWindow.drawerOpen && appWindow.activeDrawerTab === "tracks") {
-                appWindow.drawerOpen = false
-            } else {
-                appWindow.activeDrawerTab = "tracks"
-                appWindow.drawerOpen = true
-            }
-            playerHud.wakeHud()
+            playerHud.togglePopover("tracks")
         }
     }
 

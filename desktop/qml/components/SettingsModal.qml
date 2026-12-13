@@ -1836,7 +1836,7 @@ Item {
                                                 { action: "Playback speed − / + / reset", keys: ["[", "]", "⌫"] },
                                                 { action: "Frame step backward / forward", keys: [",", "."] },
                                                 { action: "Toggle subtitles",         keys: ["V"] },
-                                                { action: "Audio & subtitle drawer",  keys: ["C"] },
+                                                { action: "Audio & subtitles popup",  keys: ["C"] },
                                                 { action: "Take video screenshot",    keys: ["S"] },
                                                 { action: "A-B loop toggle",          keys: ["A"] },
                                                 { action: "Close modal / Leave theater", keys: ["Esc"] }

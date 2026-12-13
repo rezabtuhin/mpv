@@ -2116,16 +2116,28 @@ SmoothScrollView {
                     model: mediaLib.musicAlbums
                     delegate: MediaCard {
                         readonly property int cols: Math.max(3, Math.floor((mainCol.width + 18) / 192))
+                        readonly property bool isThisAlbumLoaded: mpv.hasMedia
+                            && !mpv.hasVideo
+                            && ((mpv.album && mpv.album === modelData.album)
+                                || (mpv.currentPath.length > 0 && mediaLib.mediaInfoFor(mpv.currentPath).album === modelData.album))
                         width: Math.floor((mainCol.width - (cols - 1) * 18) / cols)
                         square: true
+                        separatePlayButton: true
+                        isPlaying: isThisAlbumLoaded && !mpv.paused
                         title: modelData.album
                         subtitle: modelData.artist
                         badge: modelData.trackCount + (modelData.trackCount === 1 ? " song" : " songs")
                         thumbSource: modelData.thumbUrl
                         onClicked: root.openAlbum(modelData.album, modelData.artist, modelData.thumbUrl)
-                        onQueueClicked: {
+                        onPlayClicked: {
+                            if (isThisAlbumLoaded) {
+                                mpv.togglePause()
+                                return
+                            }
                             var tracks = mediaLib.getTracksForAlbum(modelData.album)
-                            for (var i = 0; i < tracks.length; ++i) root.enqueueTrack(tracks[i].path)
+                            var paths = []
+                            for (var i = 0; i < tracks.length; ++i) paths.push(tracks[i].path)
+                            if (paths.length > 0) root.playTracks(paths, 0)
                         }
                     }
                 }

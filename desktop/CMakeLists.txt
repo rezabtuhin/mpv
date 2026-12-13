@@ -121,7 +121,7 @@ qt_add_qml_module(mpv-desktop
         qml/components/AudioTheaterView.qml
         qml/components/LyricsPanel.qml
         qml/components/PlayerHud.qml
-        qml/components/TrackDrawer.qml
+        qml/components/PlayerPopover.qml
         qml/components/OpenUrlDialog.qml
         qml/components/SettingsModal.qml
         qml/components/SegmentedTabs.qml
