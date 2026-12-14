@@ -34,6 +34,8 @@ class MediaLibrary : public QObject {
     Q_PROPERTY(QVariantList musicArtists READ musicArtists NOTIFY libraryChanged)
     Q_PROPERTY(int statsRevision READ statsRevision NOTIFY statsRevisionChanged)
     Q_PROPERTY(QVariantList savedPlaylists READ savedPlaylists NOTIFY playlistsChanged)
+    Q_PROPERTY(QVariantList userPlaylists READ userPlaylists NOTIFY playlistsChanged)
+    Q_PROPERTY(int likedSongsPlaylistId READ likedSongsPlaylistId CONSTANT)
     Q_PROPERTY(QVariantList networkHistory READ networkHistory NOTIFY networkHistoryChanged)
     Q_PROPERTY(QVariantList libraryFolders READ libraryFolders NOTIFY foldersChanged)
 
@@ -45,6 +47,8 @@ class MediaLibrary : public QObject {
     Q_PROPERTY(QColor paletteWave3 READ paletteWave3 NOTIFY albumPaletteChanged)
 
 public:
+    static constexpr int kLikedSongsPlaylistId = -100;
+
     explicit MediaLibrary(QObject *parent = nullptr);
     ~MediaLibrary() override;
 
@@ -77,6 +81,8 @@ public:
     QVariantList musicArtists() const { return m_musicArtists; }
     int statsRevision() const { return m_statsRevision; }
     QVariantList savedPlaylists() const { return m_savedPlaylists; }
+    QVariantList userPlaylists() const { return m_userPlaylists; }
+    int likedSongsPlaylistId() const { return kLikedSongsPlaylistId; }
     QVariantList networkHistory() const { return m_networkHistory; }
     QVariantList libraryFolders() const { return m_libraryFolders; }
 
@@ -128,6 +134,9 @@ public:
     Q_INVOKABLE QVariantList getTracksForArtist(const QString &artist) const;
     Q_INVOKABLE QStringList allMusicPaths() const;
     Q_INVOKABLE QVariantMap mediaInfoFor(const QString &path) const;
+    Q_INVOKABLE QVariantMap quickFileProperties(const QString &path) const;
+    Q_INVOKABLE void requestFullProperties(const QString &path);
+    Q_INVOKABLE void saveFileProperties(const QString &path, const QVariantMap &edits);
     Q_INVOKABLE QVariantList quickSearch(const QString &query, int limit = 24) const;
     Q_INVOKABLE void updateAlbumPalette(const QString &path);
 
@@ -146,6 +155,8 @@ signals:
     void foldersChanged();
     void albumPaletteChanged();
     void statsRevisionChanged();
+    void fullPropertiesReady(const QString &path, const QVariantMap &properties);
+    void filePropertiesSaved(const QVariantMap &result);
 
 private:
     bool initDatabase();
@@ -193,6 +204,7 @@ private:
     QVariantList m_musicArtists;
     int m_statsRevision = 0;
     QVariantList m_savedPlaylists;
+    QVariantList m_userPlaylists;
     struct AdaptivePalette {
         QColor primary{QStringLiteral("#252230")};
         QColor secondary{QStringLiteral("#3B2C42")};

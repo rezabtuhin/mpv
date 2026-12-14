@@ -31,7 +31,7 @@ QNetworkRequest makeApiRequest(const QUrl &url)
 {
     QNetworkRequest req(url);
     req.setHeader(QNetworkRequest::UserAgentHeader,
-                  QStringLiteral("RezPlayer/1.0 (+https://mpv.io; Qt6 MediaVisuals)"));
+                  QStringLiteral("Rayhum/1.0 (+https://mpv.io; Qt6 MediaVisuals)"));
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                      QNetworkRequest::NoLessSafeRedirectPolicy);
     req.setTransferTimeout(kHttpTimeoutMs);

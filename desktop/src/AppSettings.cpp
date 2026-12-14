@@ -203,7 +203,7 @@ void AppSettings::setVideosTab(const QString &tab)
 QString AppSettings::musicTab() const
 {
     const QString v = m_settings.value(QStringLiteral("ui/musicTab"), QStringLiteral("songs")).toString().trimmed().toLower();
-    if (v == QStringLiteral("liked") || v == QStringLiteral("albums") || v == QStringLiteral("artists")) {
+    if (v == QStringLiteral("albums") || v == QStringLiteral("artists")) {
         return v;
     }
     return QStringLiteral("songs");
@@ -212,7 +212,7 @@ QString AppSettings::musicTab() const
 void AppSettings::setMusicTab(const QString &tab)
 {
     const QString v = tab.trimmed().toLower();
-    const QString clean = (v == QStringLiteral("liked") || v == QStringLiteral("albums") || v == QStringLiteral("artists"))
+    const QString clean = (v == QStringLiteral("albums") || v == QStringLiteral("artists"))
         ? v : QStringLiteral("songs");
     if (musicTab() != clean) {
         m_settings.setValue(QStringLiteral("ui/musicTab"), clean);

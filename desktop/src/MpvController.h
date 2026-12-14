@@ -161,6 +161,10 @@ public:
     Q_INVOKABLE void playNext(const QString &path);
     Q_INVOKABLE void playFromStart(const QString &path);
     Q_INVOKABLE void handleFileDeleted(const QString &path);
+    Q_INVOKABLE void handleFileUpdated(const QString &oldPath, const QString &newPath,
+                                       const QString &newTitle = QString(),
+                                       const QString &newArtist = QString(),
+                                       const QString &newAlbum = QString());
     Q_INVOKABLE void playPlaylistIndex(int index);
     Q_INVOKABLE void removePlaylistIndex(int index);
     Q_INVOKABLE void movePlaylistItem(int fromIndex, int toIndex);

@@ -94,6 +94,7 @@ qt_add_executable(mpv-desktop
     src/LyricsManager.cpp
     src/MediaLibrary.h
     src/MediaLibrary.cpp
+    src/MediaProperties.cpp
     src/MediaVisualsManager.h
     src/MediaVisualsManager.cpp
     src/ThumbnailProvider.h
@@ -130,6 +131,8 @@ qt_add_qml_module(mpv-desktop
         qml/components/PlayerPopover.qml
         qml/components/OpenUrlDialog.qml
         qml/components/FileBrowserModal.qml
+        qml/components/ColorPickerModal.qml
+        qml/components/PropertiesModal.qml
         qml/components/ScreenshotModal.qml
         qml/components/SettingsModal.qml
         qml/components/MediaContextMenu.qml

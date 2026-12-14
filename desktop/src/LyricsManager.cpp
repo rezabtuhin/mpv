@@ -30,7 +30,7 @@ constexpr int kCacheVersion = 1;
 const QString kBetterLyricsProxy = QStringLiteral("https://ytm-rs-lyrics.grapedjuice.workers.dev/v2/lyrics");
 const QString kUnisonApi = QStringLiteral("https://unison.betterlyrics.org/lyrics");
 const QString kLrclibSearch = QStringLiteral("https://lrclib.net/api/search");
-const QByteArray kUserAgent = QByteArrayLiteral("RezPlayer/1.0 (https://github.com/mpv-player/mpv)");
+const QByteArray kUserAgent = QByteArrayLiteral("Rayhum/1.0 (https://github.com/mpv-player/mpv)");
 
 QString normalizeLocalPath(const QString &path)
 {
@@ -184,7 +184,7 @@ QString bindUnboundTtmlPrefixes(const QString &input)
 
     QString extra;
     for (const QString &p : used) {
-        extra += QStringLiteral(" xmlns:%1=\"urn:rezplayer:unbound:%1\"").arg(p);
+        extra += QStringLiteral(" xmlns:%1=\"urn:rayhum:unbound:%1\"").arg(p);
     }
     QString fixed = input;
     fixed.insert(ttEnd, extra);

@@ -5,7 +5,7 @@ import QtQuick.Window
 Rectangle {
     id: root
     property Window targetWindow: null
-    property string titleText: "Rez Player"
+    property string titleText: "Rayhum"
     property bool showBackButton: false
     property bool showSidebarToggle: true
     property bool sidebarCollapsed: false
@@ -163,34 +163,40 @@ Rectangle {
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 18
-        anchors.rightMargin: 10
-        spacing: 8
+        anchors.leftMargin: 0
+        anchors.rightMargin: 0
+        spacing: 0
 
-        // Sidebar toggle button aligned dead-center (x=34px) above Sidebar duotone icon column
-        Rectangle {
+        // Sidebar toggle button: visual circle centered at x=34px, hit zone flush to top-left corner (0, 0)
+        Item {
             visible: root.showSidebarToggle
-            Layout.alignment: Qt.AlignVCenter
-            Layout.preferredWidth: 32
-            Layout.preferredHeight: 32
-            radius: 16
-            color: sbToggleArea.pressed
-                ? Theme.chromeBtnPressed
-                : (sbToggleArea.containsMouse ? Theme.chromeBtnHover : "transparent")
-            border.width: sbToggleArea.containsMouse ? 1 : 0
-            border.color: Theme.capsuleBorder
-            scale: sbToggleArea.pressed ? 0.90 : 1.0
-            Behavior on color { ColorAnimation { duration: 120 } }
-            Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+            Layout.preferredWidth: 52
+            Layout.fillHeight: true
 
-            IconGlyph {
-                anchors.centerIn: parent
-                name: root.sidebarCollapsed ? "sidebar-closed" : "sidebar-open"
-                duotone: true
-                width: 18
-                height: 18
-                color: sbToggleArea.containsMouse ? Theme.ink : Theme.inkSoft
+            Rectangle {
+                x: 18
+                anchors.verticalCenter: parent.verticalCenter
+                width: 32
+                height: 32
+                radius: 16
+                color: sbToggleArea.pressed
+                    ? Theme.chromeBtnPressed
+                    : (sbToggleArea.containsMouse ? Theme.chromeBtnHover : "transparent")
+                border.width: sbToggleArea.containsMouse ? 1 : 0
+                border.color: Theme.capsuleBorder
+                scale: sbToggleArea.pressed ? 0.90 : 1.0
                 Behavior on color { ColorAnimation { duration: 120 } }
+                Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+                IconGlyph {
+                    anchors.centerIn: parent
+                    name: root.sidebarCollapsed ? "sidebar-closed" : "sidebar-open"
+                    duotone: true
+                    width: 18
+                    height: 18
+                    color: sbToggleArea.containsMouse ? Theme.ink : Theme.inkSoft
+                    Behavior on color { ColorAnimation { duration: 120 } }
+                }
             }
 
             MouseArea {
@@ -202,21 +208,27 @@ Rectangle {
             }
         }
 
-        // Back button (optional)
-        Rectangle {
+        // Back button (optional): flush to top-left edge when sidebar toggle is hidden
+        Item {
             visible: root.showBackButton
-            Layout.alignment: Qt.AlignVCenter
-            Layout.preferredWidth: 32
-            Layout.preferredHeight: 32
-            radius: 16
-            color: backArea.containsMouse ? Theme.chromeBtnHover : "transparent"
+            Layout.preferredWidth: root.showSidebarToggle ? 40 : 52
+            Layout.fillHeight: true
 
-            IconGlyph {
-                anchors.centerIn: parent
-                name: "back"
-                width: 16
-                height: 16
-                color: Theme.ink
+            Rectangle {
+                x: root.showSidebarToggle ? 4 : 18
+                anchors.verticalCenter: parent.verticalCenter
+                width: 32
+                height: 32
+                radius: 16
+                color: backArea.containsMouse ? Theme.chromeBtnHover : "transparent"
+
+                IconGlyph {
+                    anchors.centerIn: parent
+                    name: "back"
+                    width: 16
+                    height: 16
+                    color: Theme.ink
+                }
             }
 
             MouseArea {
@@ -230,30 +242,37 @@ Rectangle {
 
         Item { Layout.fillWidth: true }
 
-        // Window control buttons (preserved layout placement + crisp rounded macOS glass hover)
+        // Window control buttons: Fitts's Law full-height edge/corner hit zones with crisp centered circular hover
         Row {
-            spacing: 4
-            Layout.alignment: Qt.AlignVCenter
+            spacing: 0
+            Layout.fillHeight: true
 
-            // Minimize
-            Rectangle {
-                width: 32
-                height: 32
-                radius: 16
-                color: minArea.pressed ? Theme.chromeBtnPressed : (minArea.containsMouse ? Theme.chromeBtnHover : "transparent")
-                scale: minArea.pressed ? 0.90 : 1.0
-                Behavior on color { ColorAnimation { duration: 120 } }
-                Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+            // Minimize (hit: width-116..width-80, y=0..44; visual circle centered at width-98)
+            Item {
+                width: 36
+                height: parent.height
 
-                IconGlyph {
-                    anchors.centerIn: parent
-                    name: "minimize"
-                    width: 18
-                    height: 18
-                    strokeWidth: 2.35
-                    sharp: true
-                    color: minArea.containsMouse ? Theme.ink : Theme.inkSoft
+                Rectangle {
+                    x: 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 32
+                    height: 32
+                    radius: 16
+                    color: minArea.pressed ? Theme.chromeBtnPressed : (minArea.containsMouse ? Theme.chromeBtnHover : "transparent")
+                    scale: minArea.pressed ? 0.90 : 1.0
                     Behavior on color { ColorAnimation { duration: 120 } }
+                    Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+                    IconGlyph {
+                        anchors.centerIn: parent
+                        name: "minimize"
+                        width: 18
+                        height: 18
+                        strokeWidth: 2.35
+                        sharp: true
+                        color: minArea.containsMouse ? Theme.ink : Theme.inkSoft
+                        Behavior on color { ColorAnimation { duration: 120 } }
+                    }
                 }
                 MouseArea {
                     id: minArea
@@ -264,25 +283,32 @@ Rectangle {
                 }
             }
 
-            // Maximize / Restore
-            Rectangle {
-                width: 32
-                height: 32
-                radius: 16
-                color: maxArea.pressed ? Theme.chromeBtnPressed : (maxArea.containsMouse ? Theme.chromeBtnHover : "transparent")
-                scale: maxArea.pressed ? 0.90 : 1.0
-                Behavior on color { ColorAnimation { duration: 120 } }
-                Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+            // Maximize / Restore (hit: width-80..width-44, y=0..44; visual circle centered at width-62)
+            Item {
+                width: 36
+                height: parent.height
 
-                IconGlyph {
-                    anchors.centerIn: parent
-                    name: root.isMaximized ? "restore" : "maximize"
-                    width: 18
-                    height: 18
-                    strokeWidth: 2.35
-                    sharp: true
-                    color: maxArea.containsMouse ? Theme.ink : Theme.inkSoft
+                Rectangle {
+                    x: 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 32
+                    height: 32
+                    radius: 16
+                    color: maxArea.pressed ? Theme.chromeBtnPressed : (maxArea.containsMouse ? Theme.chromeBtnHover : "transparent")
+                    scale: maxArea.pressed ? 0.90 : 1.0
                     Behavior on color { ColorAnimation { duration: 120 } }
+                    Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+                    IconGlyph {
+                        anchors.centerIn: parent
+                        name: root.isMaximized ? "restore" : "maximize"
+                        width: 18
+                        height: 18
+                        strokeWidth: 2.35
+                        sharp: true
+                        color: maxArea.containsMouse ? Theme.ink : Theme.inkSoft
+                        Behavior on color { ColorAnimation { duration: 120 } }
+                    }
                 }
                 MouseArea {
                     id: maxArea
@@ -300,25 +326,32 @@ Rectangle {
                 }
             }
 
-            // Close
-            Rectangle {
-                width: 32
-                height: 32
-                radius: 16
-                color: closeArea.pressed ? Theme.closePressed : (closeArea.containsMouse ? Theme.closeHover : "transparent")
-                scale: closeArea.pressed ? 0.90 : 1.0
-                Behavior on color { ColorAnimation { duration: 120 } }
-                Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+            // Close (hit: width-44..width, y=0..44 — flush into very top-right corner!; visual circle centered at width-26)
+            Item {
+                width: 44
+                height: parent.height
 
-                IconGlyph {
-                    anchors.centerIn: parent
-                    name: "close"
-                    width: 18
-                    height: 18
-                    strokeWidth: 2.35
-                    sharp: true
-                    color: closeArea.containsMouse ? "#FFFFFF" : Theme.inkSoft
+                Rectangle {
+                    x: 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 32
+                    height: 32
+                    radius: 16
+                    color: closeArea.pressed ? Theme.closePressed : (closeArea.containsMouse ? Theme.closeHover : "transparent")
+                    scale: closeArea.pressed ? 0.90 : 1.0
                     Behavior on color { ColorAnimation { duration: 120 } }
+                    Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+                    IconGlyph {
+                        anchors.centerIn: parent
+                        name: "close"
+                        width: 18
+                        height: 18
+                        strokeWidth: 2.35
+                        sharp: true
+                        color: closeArea.containsMouse ? "#FFFFFF" : Theme.inkSoft
+                        Behavior on color { ColorAnimation { duration: 120 } }
+                    }
                 }
                 MouseArea {
                     id: closeArea

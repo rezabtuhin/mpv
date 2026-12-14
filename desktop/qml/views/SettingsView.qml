@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs
 import QtQuick.Layouts
 import "../components"
 
@@ -10,6 +9,7 @@ SmoothScrollView {
     contentHeight: mainCol.implicitHeight + 56
 
     signal addFolderRequested(string kind)
+    signal customColorRequested(color currentColor)
 
     readonly property bool twoColumns: mainCol.width >= 920
 
@@ -287,19 +287,10 @@ SmoothScrollView {
                 color: Theme.hairline
             }
 
-            // Custom Accent Color Selector (presets + native ColorDialog + hex input + reset)
+            // Custom Accent Color Selector (presets + Liquid Glass ColorPickerModal + hex input + reset)
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 12
-
-                ColorDialog {
-                    id: accentColorDialog
-                    title: "Choose accent color"
-                    selectedColor: Theme.accent
-                    onAccepted: {
-                        appSettings.accentColor = selectedColor.toString()
-                    }
-                }
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -444,10 +435,7 @@ SmoothScrollView {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                accentColorDialog.selectedColor = Theme.accent
-                                accentColorDialog.open()
-                            }
+                            onClicked: root.customColorRequested(Theme.accent)
                         }
                     }
 
@@ -682,7 +670,7 @@ SmoothScrollView {
                     Layout.fillWidth: true
                     spacing: 2
                     Text {
-                        text: "Rez Player"
+                        text: "Rayhum"
                         color: Theme.ink
                         font.family: Theme.fontDisplay
                         font.pixelSize: 15

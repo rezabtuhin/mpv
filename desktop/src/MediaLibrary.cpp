@@ -677,12 +677,23 @@ MediaLibrary::ProbeResult MediaLibrary::probeFileMetadata(const QString &path)
     res.duration = fmt.value(QStringLiteral("duration")).toString().toDouble();
 
     const QJsonObject tags = fmt.value(QStringLiteral("tags")).toObject();
+    const QJsonArray streams = root.value(QStringLiteral("streams")).toArray();
+    QJsonObject audioStreamTags;
+    for (const QJsonValue &sv : streams) {
+        const QJsonObject s = sv.toObject();
+        if (s.value(QStringLiteral("codec_type")).toString() == QStringLiteral("audio")) {
+            audioStreamTags = s.value(QStringLiteral("tags")).toObject();
+            break;
+        }
+    }
     auto findTag = [&](const QStringList &keys) -> QString {
-        for (const QString &k : keys) {
-            for (auto it = tags.constBegin(); it != tags.constEnd(); ++it) {
-                if (it.key().compare(k, Qt::CaseInsensitive) == 0) {
-                    const QString v = it.value().toString().trimmed();
-                    if (!v.isEmpty()) return v;
+        for (const QJsonObject &src : {tags, audioStreamTags}) {
+            for (const QString &k : keys) {
+                for (auto it = src.constBegin(); it != src.constEnd(); ++it) {
+                    if (it.key().compare(k, Qt::CaseInsensitive) == 0) {
+                        const QString v = it.value().toString().trimmed();
+                        if (!v.isEmpty()) return v;
+                    }
                 }
             }
         }
@@ -694,7 +705,6 @@ MediaLibrary::ProbeResult MediaLibrary::probeFileMetadata(const QString &path)
     res.album = findTag({QStringLiteral("album")});
     res.genre = findTag({QStringLiteral("genre")});
 
-    const QJsonArray streams = root.value(QStringLiteral("streams")).toArray();
     for (const QJsonValue &sv : streams) {
         const QJsonObject s = sv.toObject();
         if (s.value(QStringLiteral("codec_type")).toString() == QStringLiteral("video")) {
@@ -1503,6 +1513,10 @@ int MediaLibrary::createPlaylist(const QString &name)
 {
     const QString trimmed = name.trimmed();
     if (trimmed.isEmpty()) return -1;
+    // "Liked Songs" is reserved for the automatic system playlist
+    if (trimmed.compare(QStringLiteral("Liked Songs"), Qt::CaseInsensitive) == 0) {
+        return -1;
+    }
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral("INSERT OR IGNORE INTO playlists(name, created_at) VALUES(?, ?)"));
     q.addBindValue(trimmed);
@@ -1522,6 +1536,8 @@ int MediaLibrary::createPlaylist(const QString &name)
 
 void MediaLibrary::deletePlaylist(int playlistId)
 {
+    // System playlists (such as Liked Songs) cannot be deleted
+    if (playlistId <= 0 || playlistId == kLikedSongsPlaylistId) return;
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral("DELETE FROM playlists WHERE id = ?"));
     q.addBindValue(playlistId);
@@ -1560,9 +1576,40 @@ void MediaLibrary::removeFromPlaylist(int entryId)
 QVariantList MediaLibrary::getPlaylistEntries(int playlistId) const
 {
     QVariantList list;
+    if (playlistId == kLikedSongsPlaylistId) {
+        QSqlQuery q(m_db);
+        q.exec(QStringLiteral(
+            "SELECT path, title, COALESCE(artist, ''), COALESCE(album, ''), "
+            "       COALESCE(duration, 0), COALESCE(play_count, 0) "
+            "FROM media_items "
+            "WHERE kind = 'music' AND COALESCE(liked, 0) = 1 "
+            "ORDER BY COALESCE(liked_at, 0) DESC, title COLLATE NOCASE ASC"
+        ));
+        while (q.next()) {
+            const QString path = q.value(0).toString();
+            const double dur = q.value(4).toDouble();
+            list.append(QVariantMap{
+                {QStringLiteral("id"), 0},
+                {QStringLiteral("path"), path},
+                {QStringLiteral("title"), q.value(1).toString()},
+                {QStringLiteral("artist"), q.value(2).toString()},
+                {QStringLiteral("album"), q.value(3).toString()},
+                {QStringLiteral("durationText"), dur > 0 ? MpvController::formatTime(dur) : QString()},
+                {QStringLiteral("playCount"), q.value(5).toInt()},
+                {QStringLiteral("liked"), true},
+                {QStringLiteral("isLikedEntry"), true},
+                {QStringLiteral("thumbUrl"), thumbUrl(path)},
+            });
+        }
+        return list;
+    }
+
+    if (playlistId <= 0) return list;
+
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral(
-        "SELECT e.id, e.path, e.title, COALESCE(m.duration, 0) "
+        "SELECT e.id, e.path, e.title, COALESCE(m.duration, 0), "
+        "       COALESCE(m.artist, ''), COALESCE(m.album, '') "
         "FROM playlist_entries e LEFT JOIN media_items m ON e.path = m.path "
         "WHERE e.playlist_id = ? ORDER BY e.position ASC, e.id ASC"
     ));
@@ -1575,7 +1622,10 @@ QVariantList MediaLibrary::getPlaylistEntries(int playlistId) const
                 {QStringLiteral("id"), q.value(0).toInt()},
                 {QStringLiteral("path"), path},
                 {QStringLiteral("title"), q.value(2).toString()},
+                {QStringLiteral("artist"), q.value(4).toString()},
+                {QStringLiteral("album"), q.value(5).toString()},
                 {QStringLiteral("durationText"), dur > 0 ? MpvController::formatTime(dur) : QString()},
+                {QStringLiteral("isLikedEntry"), false},
                 {QStringLiteral("thumbUrl"), thumbUrl(path)},
             });
         }
@@ -1924,8 +1974,30 @@ QVariantList MediaLibrary::quickSearch(const QString &query, int limit) const
         }
     }
 
-    // 4. Saved Playlists
+    // 4. Saved Playlists (including automatic Liked Songs playlist when non-empty)
     {
+        QSqlQuery likedQ(m_db);
+        if (likedQ.exec(QStringLiteral("SELECT COUNT(*) FROM media_items WHERE kind = 'music' AND COALESCE(liked, 0) = 1"))
+            && likedQ.next()) {
+            const int likedCnt = likedQ.value(0).toInt();
+            if (likedCnt > 0) {
+                const QString likedName = QStringLiteral("Liked Songs");
+                const int sc = scoreField(likedName, 78);
+                if (sc > 0) {
+                    hits.append({
+                        sc, 0, likedName,
+                        QVariantMap{
+                            {QStringLiteral("type"), QStringLiteral("playlist")},
+                            {QStringLiteral("title"), likedName},
+                            {QStringLiteral("subtitle"), QString::number(likedCnt) + (likedCnt == 1 ? QStringLiteral(" song") : QStringLiteral(" songs"))},
+                            {QStringLiteral("badge"), QStringLiteral("Playlist")},
+                            {QStringLiteral("playlistId"), kLikedSongsPlaylistId},
+                        }
+                    });
+                }
+            }
+        }
+
         QSqlQuery q(m_db);
         q.exec(QStringLiteral(
             "SELECT p.id, p.name, COUNT(pe.id) FROM playlists p "
@@ -2256,6 +2328,7 @@ void MediaLibrary::reloadAllModels()
     }
 
     emit libraryChanged();
+    reloadPlaylistsModel();
 }
 
 void MediaLibrary::reloadFoldersModel()
@@ -2276,6 +2349,34 @@ void MediaLibrary::reloadFoldersModel()
 void MediaLibrary::reloadPlaylistsModel()
 {
     m_savedPlaylists.clear();
+    m_userPlaylists.clear();
+
+    // Automatic non-deletable "Liked Songs" playlist (visible only when >= 1 song is liked)
+    {
+        QSqlQuery lq(m_db);
+        if (lq.exec(QStringLiteral(
+                "SELECT COUNT(*), "
+                "       (SELECT path FROM media_items "
+                "        WHERE kind = 'music' AND COALESCE(liked, 0) = 1 "
+                "        ORDER BY COALESCE(liked_at, 0) DESC, title COLLATE NOCASE ASC LIMIT 1) "
+                "FROM media_items "
+                "WHERE kind = 'music' AND COALESCE(liked, 0) = 1"))
+            && lq.next()) {
+            const int likedCnt = lq.value(0).toInt();
+            const QString sample = lq.value(1).toString();
+            if (likedCnt > 0) {
+                m_savedPlaylists.append(QVariantMap{
+                    {QStringLiteral("id"), kLikedSongsPlaylistId},
+                    {QStringLiteral("name"), QStringLiteral("Liked Songs")},
+                    {QStringLiteral("count"), likedCnt},
+                    {QStringLiteral("thumbUrl"), sample.isEmpty() ? QString() : thumbUrl(sample)},
+                    {QStringLiteral("isSystem"), true},
+                    {QStringLiteral("isLiked"), true},
+                });
+            }
+        }
+    }
+
     QSqlQuery q(m_db);
     q.exec(QStringLiteral(
         "SELECT p.id, p.name, COUNT(e.id), MIN(e.path) "
@@ -2283,12 +2384,16 @@ void MediaLibrary::reloadPlaylistsModel()
         "GROUP BY p.id ORDER BY p.created_at DESC"));
     while (q.next()) {
         const QString sample = q.value(3).toString();
-        m_savedPlaylists.append(QVariantMap{
+        const QVariantMap entry{
             {QStringLiteral("id"), q.value(0).toInt()},
             {QStringLiteral("name"), q.value(1).toString()},
             {QStringLiteral("count"), q.value(2).toInt()},
             {QStringLiteral("thumbUrl"), sample.isEmpty() ? QString() : thumbUrl(sample)},
-        });
+            {QStringLiteral("isSystem"), false},
+            {QStringLiteral("isLiked"), false},
+        };
+        m_savedPlaylists.append(entry);
+        m_userPlaylists.append(entry);
     }
     emit playlistsChanged();
 }

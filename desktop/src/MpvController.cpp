@@ -125,7 +125,7 @@ MpvController::MpvController(double initialVolume, bool initialMuted, QObject *p
     mpv_set_option_string(m_mpv, "audio-pitch-correction", "yes");
     mpv_set_option_string(m_mpv, "audio-fallback-to-null", "yes");
     mpv_set_option_string(m_mpv, "audio-buffer", "0.08");
-    mpv_set_option_string(m_mpv, "audio-client-name", "Rez Player");
+    mpv_set_option_string(m_mpv, "audio-client-name", "Rayhum");
     mpv_set_option_string(m_mpv, "sub-auto", "fuzzy");
     mpv_set_option_string(m_mpv, "volume-max", "150");
     mpv_set_option(m_mpv, "volume", MPV_FORMAT_DOUBLE, &m_volume);
@@ -1807,6 +1807,90 @@ void MpvController::handleFileDeleted(const QString &path)
     }
 
     if (!matchingIndices.isEmpty()) {
+        emitSessionQueueNow();
+    }
+}
+
+void MpvController::handleFileUpdated(const QString &oldPath, const QString &newPath,
+                                      const QString &newTitle, const QString &newArtist,
+                                      const QString &newAlbum)
+{
+    const QString oldKey = normalizeMediaKey(oldPath);
+    const QString newKey = normalizeMediaKey(newPath.isEmpty() ? oldPath : newPath);
+    if (oldKey.isEmpty() || newKey.isEmpty()) return;
+
+    const bool pathChanged = (oldKey != newKey);
+    const bool isCurrent = (normalizeMediaKey(m_currentPath) == oldKey);
+
+    if (isCurrent) {
+        if (pathChanged) {
+            m_currentPath = newKey;
+            m_filename = QFileInfo(newKey).fileName();
+            emit currentPathChanged();
+            emit filenameChanged();
+        }
+        const QString displayTitle = !newTitle.isEmpty() ? newTitle : QFileInfo(newKey).completeBaseName();
+        if (!displayTitle.isEmpty() && m_mediaTitle != displayTitle) {
+            m_mediaTitle = displayTitle;
+            emit mediaTitleChanged();
+        }
+        bool metaChanged = false;
+        if (!newArtist.isNull() && m_artist != newArtist) {
+            m_artist = newArtist;
+            metaChanged = true;
+        }
+        if (!newAlbum.isNull() && m_album != newAlbum) {
+            m_album = newAlbum;
+            metaChanged = true;
+        }
+        if (metaChanged) {
+            emit metadataChanged();
+        }
+    }
+
+    bool playlistDirty = false;
+    QList<int> renamedNonCurrent;
+    for (int i = 0; i < m_playlistItems.size(); ++i) {
+        QVariantMap item = m_playlistItems[i].toMap();
+        if (normalizeMediaKey(item.value(QStringLiteral("path")).toString()) == oldKey) {
+            if (pathChanged) {
+                item.insert(QStringLiteral("path"), newKey);
+                if (i != m_playlistPos) {
+                    renamedNonCurrent.append(i);
+                }
+            }
+            if (!newTitle.isEmpty()) {
+                item.insert(QStringLiteral("title"), newTitle);
+            } else if (pathChanged) {
+                item.insert(QStringLiteral("title"), QFileInfo(newKey).completeBaseName());
+            }
+            m_playlistItems[i] = item;
+            playlistDirty = true;
+        }
+    }
+
+    if (pathChanged && m_mpv && !renamedNonCurrent.isEmpty()) {
+        // Update non-current renamed items inside mpv's internal playlist so Next/Prev finds them
+        const QByteArray newUtf8 = newKey.toUtf8();
+        for (int idx : renamedNonCurrent) {
+            int64_t count = 0;
+            if (mpv_get_property(m_mpv, "playlist-count", MPV_FORMAT_INT64, &count) < 0) break;
+            if (idx < 0 || idx >= count) continue;
+            const char *addArgs[] = {"loadfile", newUtf8.constData(), "append", nullptr};
+            if (mpv_command(m_mpv, addArgs) == 0) {
+                const QByteArray fromStr = QByteArray::number(count);
+                const QByteArray toStr = QByteArray::number(idx);
+                const char *mvArgs[] = {"playlist-move", fromStr.constData(), toStr.constData(), nullptr};
+                mpv_command(m_mpv, mvArgs);
+                const QByteArray rmStr = QByteArray::number(idx + 1);
+                const char *rmArgs[] = {"playlist-remove", rmStr.constData(), nullptr};
+                mpv_command(m_mpv, rmArgs);
+            }
+        }
+    }
+
+    if (playlistDirty) {
+        emit playlistChanged();
         emitSessionQueueNow();
     }
 }

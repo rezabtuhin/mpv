@@ -39,7 +39,7 @@ public:
     bool fullscreen() const;
     void setFullscreen(bool fs);
     bool hasTrackList() const { return false; }
-    QString identity() const { return QStringLiteral("Rez Player"); }
+    QString identity() const { return QStringLiteral("Rayhum"); }
     QString desktopEntry() const { return QStringLiteral("mpv-desktop"); }
     QStringList supportedUriSchemes() const;
     QStringList supportedMimeTypes() const;

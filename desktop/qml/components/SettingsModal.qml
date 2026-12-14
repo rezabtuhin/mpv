@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs
 import QtQuick.Effects
 import QtQuick.Layouts
 
@@ -18,6 +17,7 @@ Item {
     readonly property bool isSearching: searchQuery.trim().length > 0
 
     signal addFolderRequested(string kind)
+    signal customColorRequested(color currentColor)
 
     readonly property var navGroups: [
         {
@@ -111,7 +111,7 @@ Item {
         "lyrics-sources": "lyrics sources providers priority order enable disable ttml lrc musixmatch lrclib apple synced",
         "library":        "library folders media add video music folder rescan watch history clear",
         "shortcuts":      "keyboard shortcuts keys hotkeys ctrl space seek volume fullscreen screenshot mute subtitle speed frame loop play pause next prev command palette search settings",
-        "about":          "about version libmpv rez player reset settings defaults factory"
+        "about":          "about version libmpv rayhum reset settings defaults factory"
     })
 
     function sectionVisible(secId) {
@@ -156,13 +156,6 @@ Item {
         sequence: "/"
         enabled: root.opened && !searchInput.activeFocus && !hexInput.activeFocus
         onActivated: searchInput.forceActiveFocus()
-    }
-
-    ColorDialog {
-        id: accentColorDialog
-        title: "Choose accent color"
-        selectedColor: Theme.accent
-        onAccepted: appSettings.accentColor = selectedColor.toString()
     }
 
     ParallelAnimation {
@@ -1017,10 +1010,7 @@ Item {
                                                             anchors.fill: parent
                                                             hoverEnabled: true
                                                             cursorShape: Qt.PointingHandCursor
-                                                            onClicked: {
-                                                                accentColorDialog.selectedColor = Theme.accent
-                                                                accentColorDialog.open()
-                                                            }
+                                                            onClicked: root.customColorRequested(Theme.accent)
                                                         }
                                                     }
 
@@ -1942,7 +1932,7 @@ Item {
                                                     Layout.fillWidth: true
                                                     spacing: 3
                                                     Text {
-                                                        text: "Rez Player"
+                                                        text: "Rayhum"
                                                         color: Theme.ink
                                                         font.family: Theme.fontDisplay
                                                         font.pixelSize: 16

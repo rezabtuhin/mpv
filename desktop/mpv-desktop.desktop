@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Rez Player
+Name=Rayhum
 GenericName=Media Player
 Comment=Modern desktop media player powered by libmpv
 Exec=/home/snacks/Documents/Codes/mpv/desktop/build/mpv-desktop %U

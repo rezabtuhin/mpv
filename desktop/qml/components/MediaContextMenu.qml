@@ -3,11 +3,11 @@ import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Layouts
 
-// Native-feel macOS Liquid Glass Right-Click Context Menu + Playlist Submenu + Properties Dialog
+// Native-feel macOS Liquid Glass Right-Click Context Menu + Playlist Submenu + Delete Dialog
 Item {
     id: root
     anchors.fill: parent
-    visible: openProgress > 0.005 || propertiesOpen || newPlaylistOpen || deleteConfirmOpen
+    visible: openProgress > 0.005 || newPlaylistOpen || deleteConfirmOpen
 
     property bool opened: false
     property real openProgress: opened ? 1.0 : 0.0
@@ -23,10 +23,6 @@ Item {
     property real anchorY: 0
     property bool playlistSubmenuOpen: false
     property real playlistSubmenuY: 0
-
-    // Properties Sheet state
-    property bool propertiesOpen: false
-    property var propertiesItem: ({})
 
     // New Playlist Prompt state
     property bool newPlaylistOpen: false
@@ -46,9 +42,10 @@ Item {
     signal openAlbumRequested(string album, string artist, string thumbUrl)
     signal openArtistRequested(string artist, string thumbUrl)
     signal openFolderRequested(string dirPath, string name)
+    signal propertiesRequested(var item)
     signal toastRequested(string message)
 
-    readonly property bool isAnyModalOpen: opened || propertiesOpen || newPlaylistOpen || deleteConfirmOpen
+    readonly property bool isAnyModalOpen: opened || newPlaylistOpen || deleteConfirmOpen
 
     function openMenu(kind, item, winX, winY, opts) {
         targetKind = kind || ""
@@ -69,7 +66,6 @@ Item {
 
     function closeAll() {
         closeMenu()
-        propertiesOpen = false
         newPlaylistOpen = false
         newPlInput.focus = false
         deleteConfirmOpen = false
@@ -85,10 +81,6 @@ Item {
         if (newPlaylistOpen) {
             newPlaylistOpen = false
             newPlInput.focus = false
-            return true
-        }
-        if (propertiesOpen) {
-            propertiesOpen = false
             return true
         }
         if (opened) {
@@ -132,10 +124,8 @@ Item {
     }
 
     function openProperties(item) {
-        var fresh = (item && item.path) ? mediaLib.mediaInfoFor(item.path) : null
-        propertiesItem = (fresh && fresh.path) ? fresh : (item || ({}))
         closeMenu()
-        propertiesOpen = true
+        root.propertiesRequested(item || ({}))
     }
 
     function openNewPlaylistDialog(item) {
@@ -719,10 +709,10 @@ Item {
                     onTriggered: root.openNewPlaylistDialog(root.targetItem)
                 }
 
-                MenuDivider { visible: mediaLib.savedPlaylists.length > 0 }
+                MenuDivider { visible: mediaLib.userPlaylists.length > 0 }
 
                 Repeater {
-                    model: mediaLib.savedPlaylists
+                    model: mediaLib.userPlaylists
                     delegate: MenuRow {
                         iconName: "playlists"
                         label: modelData.name
@@ -741,226 +731,7 @@ Item {
     }
 
     // =========================================================================
-    // LAYER 2: COMPACT GLASS PROPERTIES MODAL
-    // =========================================================================
-    Item {
-        anchors.fill: parent
-        visible: root.propertiesOpen
-
-        Rectangle {
-            anchors.fill: parent
-            color: Theme.dialogBackdrop
-
-            HoverHandler {
-                blocking: true
-                cursorShape: Qt.ArrowCursor
-            }
-            WheelHandler {
-                orientation: Qt.Vertical | Qt.Horizontal
-                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                onWheel: (event) => { event.accepted = true }
-            }
-            MouseArea {
-                anchors.fill: parent
-                hoverEnabled: true
-                acceptedButtons: Qt.AllButtons
-                preventStealing: true
-                cursorShape: Qt.ArrowCursor
-                onPressed: (mouse) => { mouse.accepted = true }
-                onClicked: (mouse) => { mouse.accepted = true }
-                onWheel: (w) => { w.accepted = true }
-            }
-        }
-
-        Rectangle {
-            width: Math.min(parent.width - 48, 480)
-            height: propCol.implicitHeight + 44
-            anchors.centerIn: parent
-            radius: 18
-            color: Theme.glassFillStrong
-            border.width: 1
-            border.color: Theme.glassRim
-
-            HoverHandler {
-                blocking: true
-            }
-            WheelHandler {
-                orientation: Qt.Vertical | Qt.Horizontal
-                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                onWheel: (event) => { event.accepted = true }
-            }
-            MouseArea {
-                anchors.fill: parent
-                hoverEnabled: true
-                acceptedButtons: Qt.AllButtons
-                preventStealing: true
-                onWheel: (w) => { w.accepted = true }
-            }
-
-            ColumnLayout {
-                id: propCol
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: 22
-                spacing: 16
-
-                // Header with thumbnail + title + close
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 14
-
-                    Item {
-                        Layout.preferredWidth: root.propertiesItem.kind === "music" ? 54 : 84
-                        Layout.preferredHeight: 54
-
-                        Rectangle {
-                            id: propThumbMask
-                            anchors.fill: parent
-                            radius: 10
-                            color: "#FFFFFF"
-                            antialiasing: true
-                            visible: false
-                            layer.enabled: true
-                            layer.smooth: true
-                        }
-                        Item {
-                            anchors.fill: parent
-                            layer.enabled: true
-                            layer.smooth: true
-                            layer.effect: MultiEffect {
-                                maskEnabled: true
-                                maskSource: propThumbMask
-                                maskThresholdMin: 0.5
-                                maskSpreadAtMin: 1.0
-                            }
-                            Rectangle { anchors.fill: parent; color: Theme.panelActive }
-                            Image {
-                                anchors.fill: parent
-                                source: root.propertiesItem.thumbUrl || ""
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
-                                smooth: true
-                                mipmap: true
-                            }
-                        }
-                    }
-
-                    Column {
-                        Layout.fillWidth: true
-                        spacing: 3
-                        Text {
-                            width: parent.width
-                            text: root.propertiesItem.title || "Media Properties"
-                            color: Theme.ink
-                            font.family: Theme.fontDisplay
-                            font.pixelSize: 16
-                            font.weight: Font.Bold
-                            elide: Text.ElideRight
-                        }
-                        Text {
-                            width: parent.width
-                            text: root.propertiesItem.kind === "music"
-                                ? ((root.propertiesItem.artist || "Unknown artist") + (root.propertiesItem.album ? (" · " + root.propertiesItem.album) : ""))
-                                : (root.propertiesItem.folderName || "")
-                            color: Theme.muted
-                            font.family: Theme.fontBody
-                            font.pixelSize: 12
-                            elide: Text.ElideRight
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.preferredWidth: 30; Layout.preferredHeight: 30; radius: 15
-                        color: pClArea.containsMouse ? Theme.capsuleHover : "transparent"
-                        IconGlyph { anchors.centerIn: parent; name: "close"; width: 13; height: 13; color: Theme.muted }
-                        MouseArea {
-                            id: pClArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: root.propertiesOpen = false
-                        }
-                    }
-                }
-
-                // Metadata details table card
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: propRows.implicitHeight + 24
-                    radius: 12
-                    color: Theme.isDark ? "#0DFFFFFF" : "#A8FFFFFF"
-                    border.width: 1
-                    border.color: Theme.hairline
-
-                    ColumnLayout {
-                        id: propRows
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 12
-                        spacing: 8
-
-                        PropLine {
-                            visible: root.propertiesItem.kind === "music" && (root.propertiesItem.artist || "").length > 0
-                            k: "Artist"; v: root.propertiesItem.artist || ""
-                        }
-                        PropLine {
-                            visible: root.propertiesItem.kind === "music" && (root.propertiesItem.album || "").length > 0
-                            k: "Album"; v: root.propertiesItem.album || ""
-                        }
-                        PropLine {
-                            visible: root.propertiesItem.kind === "video" && (root.propertiesItem.width || 0) > 0
-                            k: "Resolution"
-                            v: (root.propertiesItem.width || 0) + " × " + (root.propertiesItem.height || 0)
-                                + (root.propertiesItem.resolutionText ? (" (" + root.propertiesItem.resolutionText + ")") : "")
-                        }
-                        PropLine {
-                            visible: (root.propertiesItem.fileExt || "").length > 0
-                            k: "Format"; v: root.propertiesItem.fileExt || ""
-                        }
-                        PropLine {
-                            visible: (root.propertiesItem.durationText || "").length > 0
-                            k: "Duration"; v: root.propertiesItem.durationText || "—"
-                        }
-                        PropLine {
-                            k: "File size"; v: root.propertiesItem.fileSizeText || "—"
-                        }
-                        PropLine {
-                            visible: root.propertiesItem.kind === "music"
-                            k: "Plays"; v: String(root.propertiesItem.playCount || 0)
-                        }
-                        PropLine {
-                            k: "Location"; v: root.propertiesItem.path || ""
-                            mono: true
-                        }
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 10
-                    Item { Layout.fillWidth: true }
-
-                    DialogBtn {
-                        label: "Copy path"
-                        onClicked: {
-                            mediaLib.copyTextToClipboard(root.propertiesItem.path || "")
-                            root.toastRequested("File path copied")
-                        }
-                    }
-                    DialogBtn {
-                        label: "Show in folder"
-                        primary: true
-                        onClicked: {
-                            mediaLib.revealInFileManager(root.propertiesItem.path || "")
-                            root.propertiesOpen = false
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // =========================================================================
-    // LAYER 3: NEW PLAYLIST PROMPT
+    // LAYER 2: NEW PLAYLIST PROMPT
     // =========================================================================
     Item {
         anchors.fill: parent
@@ -1438,31 +1209,6 @@ Item {
         Layout.bottomMargin: 3
         height: 1
         color: Theme.hairline
-    }
-
-    component PropLine: RowLayout {
-        property string k: ""
-        property string v: ""
-        property bool mono: false
-        Layout.fillWidth: true
-        spacing: 12
-
-        Text {
-            text: parent.k
-            color: Theme.muted
-            font.family: Theme.fontBody
-            font.pixelSize: 12
-            font.weight: Font.Medium
-            Layout.preferredWidth: 84
-        }
-        Text {
-            text: parent.v
-            color: Theme.ink
-            font.family: parent.mono ? Theme.fontMono : Theme.fontBody
-            font.pixelSize: parent.mono ? 11 : 12
-            elide: Text.ElideMiddle
-            Layout.fillWidth: true
-        }
     }
 
     component DialogBtn: Rectangle {

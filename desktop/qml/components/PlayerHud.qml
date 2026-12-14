@@ -275,29 +275,35 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.leftMargin: 18
-            anchors.rightMargin: targetWindow && targetWindow.visibility === Window.FullScreen ? 14 : 10
+            anchors.leftMargin: 0
+            anchors.rightMargin: targetWindow && targetWindow.visibility === Window.FullScreen ? 14 : 0
             height: Theme.titleBarHeight
-            spacing: 8
+            spacing: 6
 
-            // Down-arrow button to collapse Theater back to previous Library page
-            Rectangle {
-                Layout.alignment: Qt.AlignVCenter
-                Layout.preferredWidth: 32
-                Layout.preferredHeight: 32
-                radius: 16
-                color: libBackArea.containsMouse ? "#26FFFFFF" : "transparent"
-                scale: libBackArea.pressed ? 0.90 : (libBackArea.containsMouse ? 1.06 : 1.0)
-                Behavior on color { ColorAnimation { duration: 110 } }
-                Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+            // Down-arrow button to collapse Theater back to previous Library page (flush top-left Fitts's Law hit zone)
+            Item {
+                Layout.preferredWidth: 52
+                Layout.fillHeight: true
 
-                IconGlyph {
-                    anchors.centerIn: parent
-                    name: "chevron-down"
-                    width: 18
-                    height: 18
-                    strokeWidth: 2.0
-                    color: "#FFFFFF"
+                Rectangle {
+                    x: 18
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 32
+                    height: 32
+                    radius: 16
+                    color: libBackArea.containsMouse ? "#26FFFFFF" : "transparent"
+                    scale: libBackArea.pressed ? 0.90 : (libBackArea.containsMouse ? 1.06 : 1.0)
+                    Behavior on color { ColorAnimation { duration: 110 } }
+                    Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+
+                    IconGlyph {
+                        anchors.centerIn: parent
+                        name: "chevron-down"
+                        width: 18
+                        height: 18
+                        strokeWidth: 2.0
+                        color: "#FFFFFF"
+                    }
                 }
 
                 MouseArea {
@@ -314,7 +320,7 @@ Item {
                 visible: !root.isAudioMode
                 Layout.alignment: Qt.AlignVCenter
                 Layout.fillWidth: true
-                text: mpv.mediaTitle || "Rez Player"
+                text: mpv.mediaTitle || "Rayhum"
                 color: "#FFFFFF"
                 font.family: Theme.fontDisplay
                 font.pixelSize: 16
@@ -327,31 +333,42 @@ Item {
                 Layout.fillWidth: true
             }
 
-            // Window controls (shown in windowed Theater mode, crisp geometry + circular rounded hover)
+            // Window controls (pixel-locked to CustomTitleBar with Fitts's Law full-height edge & top-right corner hit zones)
             Row {
                 visible: !targetWindow || targetWindow.visibility !== Window.FullScreen
-                Layout.alignment: Qt.AlignVCenter
-                spacing: 4
+                Layout.fillHeight: true
+                spacing: 0
 
-                Rectangle {
-                    width: 32; height: 32; radius: 16
-                    color: tMinArea.pressed ? "#38FFFFFF" : (tMinArea.containsMouse ? "#26FFFFFF" : "transparent")
-                    scale: tMinArea.pressed ? 0.90 : 1.0
-                    Behavior on color { ColorAnimation { duration: 120 } }
-                    Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
-                    IconGlyph { anchors.centerIn: parent; name: "minimize"; width: 18; height: 18; strokeWidth: 2.35; sharp: true; color: "#FFFFFF" }
+                // Minimize
+                Item {
+                    width: 36; height: parent.height
+                    Rectangle {
+                        x: 2; anchors.verticalCenter: parent.verticalCenter
+                        width: 32; height: 32; radius: 16
+                        color: tMinArea.pressed ? "#38FFFFFF" : (tMinArea.containsMouse ? "#26FFFFFF" : "transparent")
+                        scale: tMinArea.pressed ? 0.90 : 1.0
+                        Behavior on color { ColorAnimation { duration: 120 } }
+                        Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        IconGlyph { anchors.centerIn: parent; name: "minimize"; width: 18; height: 18; strokeWidth: 2.35; sharp: true; color: "#FFFFFF" }
+                    }
                     MouseArea { id: tMinArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (targetWindow) targetWindow.showMinimized() }
                 }
-                Rectangle {
-                    width: 32; height: 32; radius: 16
-                    color: tMaxArea.pressed ? "#38FFFFFF" : (tMaxArea.containsMouse ? "#26FFFFFF" : "transparent")
-                    scale: tMaxArea.pressed ? 0.90 : 1.0
-                    Behavior on color { ColorAnimation { duration: 120 } }
-                    Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
-                    IconGlyph {
-                        anchors.centerIn: parent
-                        name: targetWindow && targetWindow.visibility === Window.Maximized ? "restore" : "maximize"
-                        width: 18; height: 18; strokeWidth: 2.35; sharp: true; color: "#FFFFFF"
+
+                // Maximize / Restore
+                Item {
+                    width: 36; height: parent.height
+                    Rectangle {
+                        x: 2; anchors.verticalCenter: parent.verticalCenter
+                        width: 32; height: 32; radius: 16
+                        color: tMaxArea.pressed ? "#38FFFFFF" : (tMaxArea.containsMouse ? "#26FFFFFF" : "transparent")
+                        scale: tMaxArea.pressed ? 0.90 : 1.0
+                        Behavior on color { ColorAnimation { duration: 120 } }
+                        Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        IconGlyph {
+                            anchors.centerIn: parent
+                            name: targetWindow && targetWindow.visibility === Window.Maximized ? "restore" : "maximize"
+                            width: 18; height: 18; strokeWidth: 2.35; sharp: true; color: "#FFFFFF"
+                        }
                     }
                     MouseArea {
                         id: tMaxArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -360,13 +377,19 @@ Item {
                         }
                     }
                 }
-                Rectangle {
-                    width: 32; height: 32; radius: 16
-                    color: tCloseArea.pressed ? Theme.closePressed : (tCloseArea.containsMouse ? Theme.closeHover : "transparent")
-                    scale: tCloseArea.pressed ? 0.90 : 1.0
-                    Behavior on color { ColorAnimation { duration: 120 } }
-                    Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
-                    IconGlyph { anchors.centerIn: parent; name: "close"; width: 18; height: 18; strokeWidth: 2.35; sharp: true; color: "#FFFFFF" }
+
+                // Close (flush into top-right corner!)
+                Item {
+                    width: 44; height: parent.height
+                    Rectangle {
+                        x: 2; anchors.verticalCenter: parent.verticalCenter
+                        width: 32; height: 32; radius: 16
+                        color: tCloseArea.pressed ? Theme.closePressed : (tCloseArea.containsMouse ? Theme.closeHover : "transparent")
+                        scale: tCloseArea.pressed ? 0.90 : 1.0
+                        Behavior on color { ColorAnimation { duration: 120 } }
+                        Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        IconGlyph { anchors.centerIn: parent; name: "close"; width: 18; height: 18; strokeWidth: 2.35; sharp: true; color: "#FFFFFF" }
+                    }
                     MouseArea { id: tCloseArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (targetWindow) targetWindow.close() }
                 }
             }
@@ -980,12 +1003,12 @@ Item {
                     onClicked: mpv.takeScreenshot(true)
                 }
 
-                // Speed Pill (fixed width so HUD controls never shake as digits change from 1x -> 1.25x -> 2.75x)
+                // Speed button (exact 42x42 footprint matching all sibling HudIconBtn controls, zero HUD shake)
                 Rectangle {
                     id: speedBtn
-                    Layout.preferredWidth: 58
-                    Layout.minimumWidth: 58
-                    Layout.maximumWidth: 58
+                    Layout.preferredWidth: 42
+                    Layout.minimumWidth: 42
+                    Layout.maximumWidth: 42
                     Layout.preferredHeight: 42
                     radius: Theme.radiusControl
                     color: root.activePopover === "speed"
@@ -1000,11 +1023,16 @@ Item {
                     Text {
                         id: speedLbl
                         anchors.centerIn: parent
+                        width: parent.width - 4
+                        horizontalAlignment: Text.AlignHCenter
                         text: Number(mpv.speed).toFixed(mpv.speed % 1 === 0 ? 0 : 2).replace(/\.?0+$/, "") + "x"
                         color: (root.activePopover === "speed" || Math.abs(mpv.speed - 1.0) >= 0.01) ? root.seekAccent : "#FFFFFF"
                         font.family: Theme.fontBody
-                        font.pixelSize: 15
+                        font.pixelSize: text.length >= 5 ? 12 : (text.length === 4 ? 13 : 15)
+                        font.letterSpacing: text.length >= 5 ? -0.35 : 0
                         font.weight: Font.DemiBold
+                        fontSizeMode: Text.HorizontalFit
+                        minimumPixelSize: 10
                         Behavior on color { ColorAnimation { duration: 110 } }
                     }
                     MouseArea {

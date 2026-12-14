@@ -19,7 +19,7 @@
 #endif
 
 namespace {
-constexpr auto kAppName = "Rez Player";
+constexpr auto kAppName = "Rayhum";
 constexpr auto kReason  = "Playing video";
 }
 

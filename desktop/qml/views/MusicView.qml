@@ -9,7 +9,7 @@ SmoothScrollView {
     contentWidth: width
     contentHeight: mainCol.implicitHeight + 52
 
-    property string subTab: appSettings.musicTab // "songs" | "liked" | "albums" | "artists" (persisted)
+    property string subTab: appSettings.musicTab // "songs" | "albums" | "artists" (persisted)
     property int slideDir: 1
     property real sortPulse: 0.0
     property string selectedGroupKind: ""   // "" | "album" | "artist"
@@ -65,13 +65,6 @@ SmoothScrollView {
         return paths
     }
 
-    function likedSongPaths() {
-        var paths = []
-        var list = mediaLib.likedSongs || []
-        for (var i = 0; i < list.length; ++i) paths.push(list[i].path)
-        return paths
-    }
-
     function groupSongPaths() {
         var paths = []
         for (var i = 0; i < root.selectedGroupTracks.length; ++i) paths.push(root.selectedGroupTracks[i].path)
@@ -89,9 +82,8 @@ SmoothScrollView {
     }
 
     function tabOrder(tabId) {
-        if (tabId === "liked") return 1
-        if (tabId === "albums") return 2
-        if (tabId === "artists") return 3
+        if (tabId === "albums") return 1
+        if (tabId === "artists") return 2
         return 0
     }
 
@@ -444,7 +436,7 @@ SmoothScrollView {
             }
         }
 
-        // Row 2: Segmented Tabs (Songs / Liked / Albums / Artists) + subtle item count (hidden on detail pages)
+        // Row 2: Segmented Tabs (Songs / Albums / Artists) + subtle item count (hidden on detail pages)
         RowLayout {
             visible: !root.inDetailPage
             Layout.fillWidth: true
@@ -455,7 +447,6 @@ SmoothScrollView {
                 currentId: root.subTab
                 tabs: [
                     { id: "songs", label: "Songs" },
-                    { id: "liked", label: mediaLib.likedCount > 0 ? ("Liked (" + mediaLib.likedCount + ")") : "Liked" },
                     { id: "albums", label: "Albums" },
                     { id: "artists", label: "Artists" }
                 ]
@@ -471,10 +462,6 @@ SmoothScrollView {
                         var n = mediaLib.musicTracks.length
                         return n === 1 ? "1 song" : (n + " songs")
                     }
-                    if (root.subTab === "liked") {
-                        var l = mediaLib.likedCount
-                        return l === 1 ? "1 liked song" : (l + " liked songs")
-                    }
                     if (root.subTab === "albums") {
                         var a = mediaLib.musicAlbums.length
                         return a === 1 ? "1 album" : (a + " albums")
@@ -488,9 +475,9 @@ SmoothScrollView {
                 font.weight: Font.Medium
             }
 
-            // 4-Mode View Switcher for Songs & Liked (Grid | List | Compact | Details)
+            // 4-Mode View Switcher for Songs (Grid | List | Compact | Details)
             ViewModeSwitcher {
-                visible: mediaLib.musicTracks.length > 0 && (root.subTab === "songs" || root.subTab === "liked")
+                visible: mediaLib.musicTracks.length > 0 && root.subTab === "songs"
                 currentMode: root.viewMode
                 onSelected: (mode) => root.setViewMode(mode)
             }
@@ -2195,456 +2182,6 @@ SmoothScrollView {
                                         var paths = root.allSongPaths()
                                         if (mouse.button === Qt.RightButton) {
                                             var pt = scArea.mapToItem(null, mouse.x, mouse.y)
-                                            root.contextMenuRequested("song", modelData, pt.x, pt.y, { paths: paths, index: index })
-                                        } else {
-                                            root.playTracks(paths, index)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // =================================================================
-            // LIKED SONGS TAB (Audio-only loved tracks)
-            // =================================================================
-            ColumnLayout {
-                visible: !root.inDetailPage && root.subTab === "liked" && mediaLib.musicTracks.length > 0
-                Layout.fillWidth: true
-                spacing: 4
-
-                Rectangle {
-                    visible: mediaLib.likedSongs.length === 0
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 190
-                    radius: Theme.radiusHero
-                    color: Theme.panel
-                    border.width: 1
-                    border.color: Theme.hairline
-
-                    ColumnLayout {
-                        anchors.centerIn: parent
-                        spacing: 10
-                        IconGlyph { Layout.alignment: Qt.AlignHCenter; name: "heart"; width: 32; height: 32; strokeWidth: 1.6; color: Theme.muted }
-                        Text {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: "No liked songs yet"
-                            color: Theme.ink
-                            font.family: Theme.fontDisplay
-                            font.pixelSize: 17
-                            font.weight: Font.DemiBold
-                        }
-                        Text {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: "Click the heart icon on any song, in the mini player, or in Audio Theater to save it here."
-                            color: Theme.muted
-                            font.family: Theme.fontBody
-                            font.pixelSize: 13
-                        }
-                    }
-                }
-
-                // Liked Songs — Details Table (also used cleanly in Details mode)
-                Rectangle {
-                    visible: mediaLib.likedSongs.length > 0 && (root.viewMode === "details" || root.viewMode === "list")
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: likedTableCol.implicitHeight
-                    radius: 14
-                    color: Theme.isDark ? "#0DFFFFFF" : "#62FFFFFF"
-                    border.width: 1
-                    border.color: Theme.hairline
-
-                    ColumnLayout {
-                        id: likedTableCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        spacing: 0
-
-                        Item {
-                            visible: root.viewMode === "details"
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 42
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 16
-                                anchors.rightMargin: 16
-                                spacing: 14
-
-                                Text {
-                                    text: "#"
-                                    color: Theme.subtle
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 12
-                                    font.weight: Font.Medium
-                                    horizontalAlignment: Text.AlignHCenter
-                                    Layout.preferredWidth: 24
-                                }
-
-                                Text {
-                                    text: "Title"
-                                    color: Theme.muted
-                                    font.family: Theme.fontBody
-                                    font.pixelSize: 12
-                                    font.weight: Font.Medium
-                                    Layout.fillWidth: true
-                                }
-
-                                Text {
-                                    visible: mainCol.width >= 580
-                                    text: "Plays"
-                                    color: Theme.muted
-                                    font.family: Theme.fontBody
-                                    font.pixelSize: 12
-                                    font.weight: Font.Medium
-                                    horizontalAlignment: Text.AlignRight
-                                    Layout.preferredWidth: 74
-                                }
-
-                                Item {
-                                    Layout.preferredWidth: 42
-                                    Layout.preferredHeight: 16
-                                    IconGlyph {
-                                        anchors.centerIn: parent
-                                        name: "heart-filled"
-                                        width: 14
-                                        height: 14
-                                        color: "#FF375F"
-                                    }
-                                }
-
-                                Item {
-                                    Layout.preferredWidth: 64
-                                    Layout.preferredHeight: 16
-                                    IconGlyph {
-                                        anchors.right: parent.right
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        name: "clock"
-                                        width: 14
-                                        height: 14
-                                        strokeWidth: 1.75
-                                        color: Theme.muted
-                                    }
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            visible: root.viewMode === "details"
-                            Layout.fillWidth: true
-                            height: 1
-                            color: Theme.hairline
-                        }
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 6
-                            Layout.rightMargin: 6
-                            Layout.topMargin: 6
-                            Layout.bottomMargin: 6
-                            spacing: 2
-
-                            Repeater {
-                                model: (root.viewMode === "details" || root.viewMode === "list") ? mediaLib.likedSongs : []
-                                delegate: Rectangle {
-                                    id: likedRow
-                                    readonly property bool isCurrent: mpv.currentPath === modelData.path
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 54
-                                    radius: Theme.radiusControl
-                                    color: isCurrent
-                                        ? Theme.panelActive
-                                        : (lkArea.containsMouse ? Theme.panelHover : (index % 2 === 1 ? Theme.rowAlt : "transparent"))
-                                    Behavior on color { ColorAnimation { duration: 110 } }
-
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 10
-                                        anchors.rightMargin: 10
-                                        spacing: 14
-
-                                        Item {
-                                            Layout.preferredWidth: 24
-                                            Layout.preferredHeight: 24
-                                            IconGlyph {
-                                                visible: likedRow.isCurrent || lkArea.containsMouse
-                                                anchors.centerIn: parent
-                                                name: likedRow.isCurrent && !mpv.paused ? "pause" : "play"
-                                                width: 13; height: 13
-                                                color: likedRow.isCurrent ? Theme.accent : Theme.ink
-                                            }
-                                            Text {
-                                                visible: !likedRow.isCurrent && !lkArea.containsMouse
-                                                anchors.centerIn: parent
-                                                text: String(index + 1)
-                                                color: Theme.subtle
-                                                font.family: Theme.fontMono
-                                                font.pixelSize: 12
-                                            }
-                                        }
-
-                                        Item {
-                                            Layout.preferredWidth: 40
-                                            Layout.preferredHeight: 40
-
-                                            Rectangle {
-                                                id: lkThumbMask
-                                                anchors.fill: parent
-                                                radius: 6
-                                                color: "#FFFFFF"
-                                                antialiasing: true
-                                                visible: false
-                                                layer.enabled: true
-                                                layer.smooth: true
-                                            }
-
-                                            Item {
-                                                anchors.fill: parent
-                                                layer.enabled: true
-                                                layer.smooth: true
-                                                layer.effect: MultiEffect {
-                                                    maskEnabled: true
-                                                    maskSource: lkThumbMask
-                                                    maskThresholdMin: 0.5
-                                                    maskSpreadAtMin: 1.0
-                                                }
-
-                                                Rectangle { anchors.fill: parent; color: Theme.panelActive }
-                                                Image {
-                                                    id: lkThumb
-                                                    anchors.fill: parent
-                                                    source: modelData.thumbUrl
-                                                    fillMode: Image.PreserveAspectCrop
-                                                    asynchronous: true
-                                                    cache: true
-                                                    smooth: true
-                                                    mipmap: true
-                                                }
-                                                IconGlyph {
-                                                    anchors.centerIn: parent
-                                                    visible: lkThumb.status !== Image.Ready
-                                                    name: "music"
-                                                    duotone: true
-                                                    width: 18; height: 18
-                                                    color: Theme.muted
-                                                }
-                                            }
-
-                                            Rectangle {
-                                                anchors.fill: parent
-                                                radius: 6
-                                                color: "transparent"
-                                                border.width: 1
-                                                border.color: Theme.isDark ? "#1CFFFFFF" : "#66FFFFFF"
-                                            }
-                                        }
-
-                                        Column {
-                                            Layout.fillWidth: true
-                                            spacing: 2
-                                            Text {
-                                                width: parent.width
-                                                text: modelData.title
-                                                color: likedRow.isCurrent ? Theme.accent : Theme.ink
-                                                font.family: Theme.fontBody
-                                                font.pixelSize: 14
-                                                font.weight: likedRow.isCurrent ? Font.DemiBold : Font.Medium
-                                                elide: Text.ElideRight
-                                            }
-                                            Text {
-                                                width: parent.width
-                                                text: (modelData.artist || "Unknown artist")
-                                                    + (modelData.album && modelData.album.length > 0 ? ("  ·  " + modelData.album) : "")
-                                                color: Theme.muted
-                                                font.family: Theme.fontBody
-                                                font.pixelSize: 12
-                                                elide: Text.ElideRight
-                                            }
-                                        }
-
-                                        Text {
-                                            visible: mainCol.width >= 580
-                                            text: modelData.playCount > 0 ? String(modelData.playCount) : "—"
-                                            color: Theme.muted
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 12
-                                            horizontalAlignment: Text.AlignRight
-                                            Layout.preferredWidth: 74
-                                        }
-
-                                        Item {
-                                            Layout.preferredWidth: 42
-                                            Layout.preferredHeight: 30
-                                            HeartBtn {
-                                                anchors.centerIn: parent
-                                                liked: true
-                                                rowHovered: lkArea.containsMouse
-                                                onToggled: mediaLib.toggleLike(modelData.path)
-                                            }
-                                        }
-
-                                        Text {
-                                            text: modelData.durationText || "0:00"
-                                            color: Theme.muted
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 12
-                                            horizontalAlignment: Text.AlignRight
-                                            Layout.preferredWidth: 64
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        id: lkArea
-                                        anchors.fill: parent
-                                        z: -1
-                                        hoverEnabled: true
-                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: (mouse) => {
-                                            var paths = root.likedSongPaths()
-                                            if (mouse.button === Qt.RightButton) {
-                                                var pt = lkArea.mapToItem(null, mouse.x, mouse.y)
-                                                root.contextMenuRequested("song", modelData, pt.x, pt.y, { paths: paths, index: index })
-                                            } else {
-                                                root.playTracks(paths, index)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Liked Songs — Grid Mode
-                Flow {
-                    visible: mediaLib.likedSongs.length > 0 && root.viewMode === "grid"
-                    Layout.fillWidth: true
-                    spacing: 18
-
-                    Repeater {
-                        model: root.viewMode === "grid" ? mediaLib.likedSongs : []
-                        delegate: MediaCard {
-                            readonly property int cols: Math.max(3, Math.floor((mainCol.width + 18) / 184))
-                            width: Math.floor((mainCol.width - (cols - 1) * 18) / cols)
-                            square: true
-                            title: modelData.title
-                            subtitle: modelData.artist || "Unknown artist"
-                            badge: modelData.durationText || ""
-                            thumbSource: modelData.thumbUrl
-                            isPlaying: mpv.currentPath === modelData.path && !mpv.paused
-                            onClicked: root.playTracks(root.likedSongPaths(), index)
-                            onRightClicked: (wx, wy) => root.contextMenuRequested("song", modelData, wx, wy, { paths: root.likedSongPaths(), index: index })
-                        }
-                    }
-                }
-
-                // Liked Songs — Compact Mode
-                Rectangle {
-                    visible: mediaLib.likedSongs.length > 0 && root.viewMode === "compact"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: lkCompCol.implicitHeight + 12
-                    radius: 14
-                    color: Theme.isDark ? "#0DFFFFFF" : "#62FFFFFF"
-                    border.width: 1
-                    border.color: Theme.hairline
-
-                    ColumnLayout {
-                        id: lkCompCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 6
-                        spacing: 1
-
-                        Repeater {
-                            model: root.viewMode === "compact" ? mediaLib.likedSongs : []
-                            delegate: Rectangle {
-                                id: lkCompRow
-                                readonly property bool isCurrent: mpv.currentPath === modelData.path
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 34
-                                radius: 8
-                                color: isCurrent
-                                    ? Theme.panelActive
-                                    : (lkcArea.containsMouse ? Theme.panelHover : (index % 2 === 1 ? Theme.rowAlt : "transparent"))
-                                Behavior on color { ColorAnimation { duration: 100 } }
-
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 10
-                                    anchors.rightMargin: 12
-                                    spacing: 12
-
-                                    Item {
-                                        Layout.preferredWidth: 20
-                                        Layout.preferredHeight: 20
-                                        IconGlyph {
-                                            visible: lkCompRow.isCurrent || lkcArea.containsMouse
-                                            anchors.centerIn: parent
-                                            name: (lkCompRow.isCurrent && !mpv.paused) ? "pause" : "play"
-                                            width: 12; height: 12
-                                            color: lkCompRow.isCurrent ? Theme.accent : Theme.ink
-                                        }
-                                        Text {
-                                            visible: !lkCompRow.isCurrent && !lkcArea.containsMouse
-                                            anchors.centerIn: parent
-                                            text: String(index + 1)
-                                            color: Theme.subtle
-                                            font.family: Theme.fontMono
-                                            font.pixelSize: 11
-                                        }
-                                    }
-
-                                    Text {
-                                        text: modelData.title
-                                        color: lkCompRow.isCurrent ? Theme.accent : Theme.inkSoft
-                                        font.family: Theme.fontBody
-                                        font.pixelSize: 13
-                                        font.weight: lkCompRow.isCurrent ? Font.DemiBold : Font.Normal
-                                        elide: Text.ElideRight
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 120
-                                    }
-
-                                    Text {
-                                        text: modelData.artist || "Unknown artist"
-                                        color: Theme.muted
-                                        font.family: Theme.fontBody
-                                        font.pixelSize: 12
-                                        elide: Text.ElideRight
-                                        Layout.preferredWidth: mainCol.width >= 680 ? 170 : 120
-                                    }
-
-                                    HeartBtn {
-                                        liked: true
-                                        rowHovered: lkcArea.containsMouse
-                                        onToggled: mediaLib.toggleLike(modelData.path)
-                                    }
-
-                                    Text {
-                                        text: modelData.durationText || "0:00"
-                                        color: Theme.muted
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 11
-                                        horizontalAlignment: Text.AlignRight
-                                        Layout.preferredWidth: 48
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: lkcArea
-                                    anchors.fill: parent
-                                    z: -1
-                                    hoverEnabled: true
-                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: (mouse) => {
-                                        var paths = root.likedSongPaths()
-                                        if (mouse.button === Qt.RightButton) {
-                                            var pt = lkcArea.mapToItem(null, mouse.x, mouse.y)
                                             root.contextMenuRequested("song", modelData, pt.x, pt.y, { paths: paths, index: index })
                                         } else {
                                             root.playTracks(paths, index)

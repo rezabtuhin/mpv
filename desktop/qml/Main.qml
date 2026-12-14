@@ -14,7 +14,7 @@ Window {
     height: appSettings.windowHeight
     minimumWidth: 820
     minimumHeight: 540
-    title: mpv.hasMedia ? (mpv.mediaTitle + " — Rez Player") : "Rez Player"
+    title: mpv.hasMedia ? (mpv.mediaTitle + " — Rayhum") : "Rayhum"
     color: "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint
 
@@ -121,7 +121,7 @@ Window {
     property string pendingFolderKind: "video"
     property int pendingPlaylistId: -1
     readonly property bool popupDialogOpen: openUrlDialog.opened
-    readonly property bool modalDialogOpen: openUrlDialog.opened || commandPalette.opened || settingsModal.opened || mediaContextMenu.isAnyModalOpen || screenshotModal.opened || fileBrowserModal.opened
+    readonly property bool modalDialogOpen: openUrlDialog.opened || commandPalette.opened || settingsModal.opened || mediaContextMenu.isAnyModalOpen || propertiesModal.opened || screenshotModal.opened || colorPickerModal.opened || fileBrowserModal.opened
 
     function openMediaFilesPicker() {
         fileBrowserModal.openBrowser({
@@ -193,8 +193,8 @@ Window {
             filterMode: "folders",
             title: pendingFolderKind === "music" ? "Add music folder" : "Add video folder",
             subtitle: pendingFolderKind === "music"
-                ? "Rez Player will index songs, albums, and artwork inside this folder"
-                : "Rez Player will index videos and generate thumbnails for this folder",
+                ? "Rayhum will index songs, albums, and artwork inside this folder"
+                : "Rayhum will index videos and generate thumbnails for this folder",
             confirmLabel: "Add",
             defaultHint: pendingFolderKind
         })
@@ -547,7 +547,7 @@ Window {
         CustomTitleBar {
             Layout.fillWidth: true
             targetWindow: appWindow
-            titleText: "Rez Player"
+            titleText: "Rayhum"
             showBackButton: false
             showSidebarToggle: true
             sidebarCollapsed: sidebar.collapsed
@@ -904,7 +904,9 @@ Window {
         }
         function onEscapeRequested() {
             if (fileBrowserModal.handleEscape()) return
+            if (colorPickerModal.handleEscape()) return
             if (screenshotModal.handleEscape()) return
+            if (propertiesModal.handleEscape()) return
             if (mediaContextMenu.handleEscape()) return
             if (commandPalette.opened) commandPalette.close()
             else if (settingsModal.opened) settingsModal.handleEscape()
@@ -914,7 +916,9 @@ Window {
         }
         function onOpenCommandPaletteRequested(prefix) {
             fileBrowserModal.close()
+            colorPickerModal.close()
             screenshotModal.close()
+            propertiesModal.close()
             mediaContextMenu.closeAll()
             if (settingsModal.opened) settingsModal.close()
             if (commandPalette.opened && prefix === "") {
@@ -925,6 +929,7 @@ Window {
         }
         function onOpenSettingsRequested() {
             fileBrowserModal.close()
+            colorPickerModal.close()
             screenshotModal.close()
             mediaContextMenu.closeAll()
             if (commandPalette.opened) commandPalette.close()
@@ -1035,14 +1040,25 @@ Window {
             appWindow.currentSection = "videos"
             videosView.openFolder(dir, name)
         }
+        onPropertiesRequested: (item) => propertiesModal.openFor(item)
         onToastRequested: (msg) => appWindow.showAppToast(msg)
+    }
+
+    PropertiesModal {
+        id: propertiesModal
+        z: 63
+        onToastRequested: (msg) => appWindow.showAppToast(msg)
+        onFileUpdated: (oldPath, newPath, title, artist, album) => {
+            mpv.handleFileUpdated(oldPath, newPath, title, artist, album)
+        }
     }
 
     SettingsModal {
         id: settingsModal
         z: 58
-        enabled: !fileBrowserModal.opened
+        enabled: !fileBrowserModal.opened && !colorPickerModal.opened
         onAddFolderRequested: (k) => appWindow.openAddFolderPicker(k)
+        onCustomColorRequested: (c) => colorPickerModal.openPicker(c, "Choose accent color")
     }
 
     CommandPalette {
@@ -1110,6 +1126,13 @@ Window {
             }
         }
         onToastRequested: (msg) => appWindow.showAppToast(msg)
+    }
+
+    ColorPickerModal {
+        id: colorPickerModal
+        z: 65
+        onAccepted: (hex) => appSettings.accentColor = hex
+        onResetRequested: appSettings.accentColor = ""
     }
 
     FileBrowserModal {

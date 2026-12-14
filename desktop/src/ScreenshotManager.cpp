@@ -45,9 +45,9 @@ QString ScreenshotManager::defaultPicturesShotDir()
 {
     const QString picDir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
     if (!picDir.isEmpty()) {
-        return QDir::cleanPath(QDir(picDir).filePath(QStringLiteral("Rez Player")));
+        return QDir::cleanPath(QDir(picDir).filePath(QStringLiteral("Rayhum")));
     }
-    return QDir::cleanPath(QDir::home().filePath(QStringLiteral("Pictures/Rez Player")));
+    return QDir::cleanPath(QDir::home().filePath(QStringLiteral("Pictures/Rayhum")));
 }
 
 QString ScreenshotManager::sanitizeFilename(const QString &raw)
