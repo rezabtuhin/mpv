@@ -145,7 +145,7 @@ MprisController::MprisController(MpvController *mpv, MediaLibrary *library, QObj
     m_posClock.start();
     if (!m_mpv) return;
 
-    connect(m_mpv, &MpvController::pausedChanged, this, &MprisController::refreshPlaybackState);
+    connect(m_mpv, &MpvController::pausedChanged, this, &MprisController::refreshPlaybackState, Qt::QueuedConnection);
     connect(m_mpv, &MpvController::hasMediaChanged, this, [this]() {
         refreshPlaybackState();
         refreshCapabilities();

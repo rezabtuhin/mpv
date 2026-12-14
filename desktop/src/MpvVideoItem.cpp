@@ -2,9 +2,12 @@
 #include "MpvController.h"
 
 #include <QGuiApplication>
+#include <QMetaObject>
 #include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
 #include <QOpenGLFramebufferObjectFormat>
+#include <QOpenGLFunctions>
+#include <QPointer>
 #include <QQuickWindow>
 #include <QtGui/qguiapplication_platform.h>
 
@@ -54,6 +57,10 @@ public:
         if (!m_renderCtx && m_mpv) {
             initRenderContext();
         }
+        const QSize reqSz = videoItem->takePendingCaptureSize();
+        if (reqSz.isValid() && reqSz.width() > 0 && reqSz.height() > 0) {
+            m_pendingCaptureSize = reqSz;
+        }
     }
 
     void render() override
@@ -66,6 +73,69 @@ public:
         mpv_render_context_update(m_renderCtx);
 
         m_window->beginExternalCommands();
+
+        // One-shot native-resolution GPU frame capture (exact native video width x height,
+        // zero letterbox bars, zero window scaling, full GPU HDR/VAAPI/color quality).
+        if (m_pendingCaptureSize.isValid()) {
+            QSize targetSz = m_pendingCaptureSize;
+            m_pendingCaptureSize = QSize();
+
+            if (auto *glCtx = QOpenGLContext::currentContext()) {
+                if (auto *gl = glCtx->functions()) {
+                    GLint maxTex = 0;
+                    gl->glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTex);
+                    if (maxTex >= 256 && (targetSz.width() > maxTex || targetSz.height() > maxTex)) {
+                        targetSz.scale(maxTex, maxTex, Qt::KeepAspectRatio);
+                    }
+                }
+            }
+
+            QOpenGLFramebufferObjectFormat shotFmt;
+            shotFmt.setAttachment(QOpenGLFramebufferObject::NoAttachment);
+            QOpenGLFramebufferObject shotFbo(targetSz, shotFmt);
+            QImage captured;
+            if (shotFbo.isValid()) {
+                mpv_opengl_fbo shotMpfbo{
+                    static_cast<int>(shotFbo.handle()),
+                    shotFbo.width(),
+                    shotFbo.height(),
+                    0
+                };
+                int flipY = 0;
+                int blockForTargetTime = 0;
+                mpv_render_param shotParams[] = {
+                    {MPV_RENDER_PARAM_OPENGL_FBO, &shotMpfbo},
+                    {MPV_RENDER_PARAM_FLIP_Y, &flipY},
+                    {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &blockForTargetTime},
+                    {MPV_RENDER_PARAM_INVALID, nullptr}
+                };
+                if (mpv_render_context_render(m_renderCtx, shotParams) >= 0) {
+                    if (auto *glCtx = QOpenGLContext::currentContext()) {
+                        if (auto *gl = glCtx->functions()) {
+                            gl->glPixelStorei(GL_PACK_ALIGNMENT, 4);
+                            gl->glFinish();
+                        }
+                    }
+                    // With flipY=0, video row 0 is at GL row 0 (matching QQuickFramebufferObject's
+                    // upright display), so toImage(false) yields an exact upright 1:1 QImage.
+                    captured = shotFbo.toImage(false);
+                }
+                shotFbo.release();
+            }
+
+            // Re-bind Qt's display FBO so normal viewport rendering right below is seamless
+            fbo->bind();
+
+            QPointer<MpvVideoItem> self(m_item);
+            QMetaObject::invokeMethod(m_item, [self, captured]() {
+                if (!self) return;
+                if (!captured.isNull()) {
+                    emit self->nativeFrameCaptured(captured);
+                } else {
+                    emit self->nativeFrameCaptureFailed();
+                }
+            }, Qt::QueuedConnection);
+        }
 
         mpv_opengl_fbo mpfbo{
             static_cast<int>(fbo->handle()),
@@ -138,6 +208,7 @@ private:
     QQuickWindow *m_window = nullptr;
     mpv_handle *m_mpv = nullptr;
     mpv_render_context *m_renderCtx = nullptr;
+    QSize m_pendingCaptureSize;
 };
 } // namespace
 
@@ -175,6 +246,27 @@ void MpvVideoItem::requestRenderUpdate()
     if (!m_updatePending.exchange(true, std::memory_order_acq_rel)) {
         emit renderUpdateRequested();
     }
+}
+
+bool MpvVideoItem::captureNativeFrame(int width, int height)
+{
+    if (!m_renderReady || width <= 0 || height <= 0) {
+        return false;
+    }
+    {
+        QMutexLocker lock(&m_captureMutex);
+        m_pendingCaptureSize = QSize(width, height);
+    }
+    update();
+    return true;
+}
+
+QSize MpvVideoItem::takePendingCaptureSize()
+{
+    QMutexLocker lock(&m_captureMutex);
+    const QSize sz = m_pendingCaptureSize;
+    m_pendingCaptureSize = QSize();
+    return sz;
 }
 
 void MpvVideoItem::doUpdate()

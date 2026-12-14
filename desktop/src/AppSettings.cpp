@@ -325,6 +325,41 @@ void AppSettings::setLastFolderBrowseDir(const QString &dir)
     }
 }
 
+QString AppSettings::lastScreenshotDir() const
+{
+    return m_settings.value(QStringLiteral("ui/lastScreenshotDir"), QString()).toString().trimmed();
+}
+
+void AppSettings::setLastScreenshotDir(const QString &dir)
+{
+    const QString clean = dir.trimmed();
+    if (lastScreenshotDir() != clean) {
+        m_settings.setValue(QStringLiteral("ui/lastScreenshotDir"), clean);
+        m_settings.sync();
+        emit viewModeChanged();
+    }
+}
+
+QString AppSettings::screenshotFormat() const
+{
+    const QString v = m_settings.value(QStringLiteral("ui/screenshotFormat"), QStringLiteral("png")).toString().trimmed().toLower();
+    if (v == QStringLiteral("jpg") || v == QStringLiteral("webp")) {
+        return v;
+    }
+    return QStringLiteral("png");
+}
+
+void AppSettings::setScreenshotFormat(const QString &fmt)
+{
+    const QString v = fmt.trimmed().toLower();
+    const QString clean = (v == QStringLiteral("jpg") || v == QStringLiteral("webp")) ? v : QStringLiteral("png");
+    if (screenshotFormat() != clean) {
+        m_settings.setValue(QStringLiteral("ui/screenshotFormat"), clean);
+        m_settings.sync();
+        emit viewModeChanged();
+    }
+}
+
 int AppSettings::windowWidth() const { return qBound(820, m_settings.value(QStringLiteral("session/windowWidth"), 1280).toInt(), 7680); }
 int AppSettings::windowHeight() const { return qBound(540, m_settings.value(QStringLiteral("session/windowHeight"), 780).toInt(), 4320); }
 bool AppSettings::windowMaximized() const { return m_settings.value(QStringLiteral("session/windowMaximized"), false).toBool(); }

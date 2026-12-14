@@ -7,6 +7,7 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QTimer>
 #include <QUrl>
 #include <clocale>
 
@@ -20,6 +21,7 @@
 #include "MprisController.h"
 #endif
 #include "ScreenInhibitor.h"
+#include "ScreenshotManager.h"
 #include "ThumbnailProvider.h"
 #include "WindowHelper.h"
 
@@ -62,6 +64,7 @@ int main(int argc, char *argv[])
     mpris.setEnabled(settings.mediaControls());
 #endif
     ScreenInhibitor screenInhibitor(&mpv);
+    ScreenshotManager screenshotMgr(&settings);
     WindowHelper windowHelper;
 
     QObject::connect(&library, &MediaLibrary::sortChanged, &settings, [&]() {
@@ -104,8 +107,18 @@ int main(int argc, char *argv[])
                      &library, &MediaLibrary::recordProgress);
     QObject::connect(&mpv, &MpvController::playbackProgressCheckpoint,
                      &library, &MediaLibrary::saveProgressCheckpointAsync);
-    QObject::connect(&mpv, &MpvController::pausedChanged, &library, [&]() {
+    QTimer pauseLibraryRefreshTimer;
+    pauseLibraryRefreshTimer.setSingleShot(true);
+    pauseLibraryRefreshTimer.setInterval(450);
+    QObject::connect(&pauseLibraryRefreshTimer, &QTimer::timeout, &library, [&]() {
         if (mpv.paused()) library.refreshLibraryModelsIfDirty();
+    });
+    QObject::connect(&mpv, &MpvController::pausedChanged, &library, [&]() {
+        if (mpv.paused()) {
+            pauseLibraryRefreshTimer.start();
+        } else {
+            pauseLibraryRefreshTimer.stop();
+        }
     });
     QObject::connect(&mpv, &MpvController::idleActiveChanged, &library, [&]() {
         if (mpv.idleActive()) library.refreshLibraryModelsIfDirty();
@@ -116,10 +129,13 @@ int main(int argc, char *argv[])
                      &library, &MediaLibrary::savePlaybackState);
     QObject::connect(&mpv, &MpvController::sessionQueueUpdated,
                      &library, &MediaLibrary::saveSessionQueue);
+    QObject::connect(&mpv, &MpvController::screenshotFrameCaptured,
+                     &screenshotMgr, &ScreenshotManager::setCapturedImage);
 
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("thumb"), new ThumbnailProvider(ThumbnailProvider::CardThumb));
     engine.addImageProvider(QStringLiteral("preview"), new ThumbnailProvider(ThumbnailProvider::SeekPreview));
+    engine.addImageProvider(QStringLiteral("screenshot"), new ScreenshotImageProvider(&screenshotMgr));
 
     engine.rootContext()->setContextProperty(QStringLiteral("mpv"), &mpv);
     engine.rootContext()->setContextProperty(QStringLiteral("lyricsMgr"), &lyricsMgr);
@@ -127,6 +143,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("mediaVisuals"), &mediaVisuals);
     engine.rootContext()->setContextProperty(QStringLiteral("appSettings"), &settings);
     engine.rootContext()->setContextProperty(QStringLiteral("fileBrowser"), &fileBrowser);
+    engine.rootContext()->setContextProperty(QStringLiteral("screenshotMgr"), &screenshotMgr);
     engine.rootContext()->setContextProperty(QStringLiteral("windowHelper"), &windowHelper);
 
     const QStringList cliFiles = parser.positionalArguments();

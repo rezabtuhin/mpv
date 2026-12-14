@@ -91,15 +91,15 @@ Item {
         onTriggered: root.toastOpacity = 0.0
     }
 
-    // Single-click pause debounce so double-clicking for fullscreen never toggles pause
+    // Instant 0ms single-click play/pause with clean rollback if a 2nd click triggers double-click fullscreen
+    property bool preClickPaused: false
+    property bool clickToggledPause: false
+
     Timer {
-        id: singleClickPauseTimer
-        interval: 210
+        id: doubleClickRollbackTimer
+        interval: 350
         repeat: false
-        onTriggered: {
-            mpv.togglePause()
-            root.wakeHud()
-        }
+        onTriggered: root.clickToggledPause = false
     }
 
     // Full-area mouse handler for video click, double-click fullscreen, wheel volume, and HUD wake
@@ -119,17 +119,26 @@ Item {
                 return
             }
             if (root.hasOpenPopover) {
-                singleClickPauseTimer.stop()
+                root.clickToggledPause = false
+                doubleClickRollbackTimer.stop()
                 root.closePopover()
                 return
             }
             if (!root.isAudioMode) {
-                singleClickPauseTimer.restart()
+                root.preClickPaused = mpv.paused
+                root.clickToggledPause = true
+                doubleClickRollbackTimer.restart()
+                mpv.togglePause()
+                root.wakeHud()
             }
         }
         onDoubleClicked: (mouse) => {
             if (mouse.button === Qt.LeftButton) {
-                singleClickPauseTimer.stop()
+                doubleClickRollbackTimer.stop()
+                if (!root.isAudioMode && root.clickToggledPause) {
+                    root.clickToggledPause = false
+                    mpv.setPaused(root.preClickPaused)
+                }
                 root.toggleFullscreen()
             }
         }

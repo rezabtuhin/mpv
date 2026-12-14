@@ -42,6 +42,8 @@ class AppSettings : public QObject {
     Q_PROPERTY(bool musicSortAsc READ musicSortAsc WRITE setMusicSortAsc NOTIFY viewModeChanged)
     Q_PROPERTY(QString lastFileBrowseDir READ lastFileBrowseDir WRITE setLastFileBrowseDir NOTIFY viewModeChanged)
     Q_PROPERTY(QString lastFolderBrowseDir READ lastFolderBrowseDir WRITE setLastFolderBrowseDir NOTIFY viewModeChanged)
+    Q_PROPERTY(QString lastScreenshotDir READ lastScreenshotDir WRITE setLastScreenshotDir NOTIFY viewModeChanged)
+    Q_PROPERTY(QString screenshotFormat READ screenshotFormat WRITE setScreenshotFormat NOTIFY viewModeChanged)
 
     // Session persistence (window geometry & audio state — saved silently without re-applying engine profiles)
     Q_PROPERTY(int windowWidth READ windowWidth CONSTANT)
@@ -126,6 +128,10 @@ public:
     void setLastFileBrowseDir(const QString &dir);
     QString lastFolderBrowseDir() const;
     void setLastFolderBrowseDir(const QString &dir);
+    QString lastScreenshotDir() const;
+    void setLastScreenshotDir(const QString &dir);
+    QString screenshotFormat() const;
+    void setScreenshotFormat(const QString &fmt);
 
     int windowWidth() const;
     int windowHeight() const;

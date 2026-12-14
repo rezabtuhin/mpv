@@ -104,6 +104,8 @@ qt_add_executable(mpv-desktop
     src/FileBrowser.cpp
     src/ScreenInhibitor.h
     src/ScreenInhibitor.cpp
+    src/ScreenshotManager.h
+    src/ScreenshotManager.cpp
     src/WindowHelper.h
 )
 
@@ -128,6 +130,7 @@ qt_add_qml_module(mpv-desktop
         qml/components/PlayerPopover.qml
         qml/components/OpenUrlDialog.qml
         qml/components/FileBrowserModal.qml
+        qml/components/ScreenshotModal.qml
         qml/components/SettingsModal.qml
         qml/components/MediaContextMenu.qml
         qml/components/ViewModeSwitcher.qml

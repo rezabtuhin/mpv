@@ -30,7 +30,7 @@ ScreenInhibitor::ScreenInhibitor(MpvController *mpv, QObject *parent)
     if (m_mpv) {
         connect(m_mpv, &MpvController::hasMediaChanged,   this, &ScreenInhibitor::evaluateState);
         connect(m_mpv, &MpvController::hasVideoChanged,   this, &ScreenInhibitor::evaluateState);
-        connect(m_mpv, &MpvController::pausedChanged,     this, &ScreenInhibitor::evaluateState);
+        connect(m_mpv, &MpvController::pausedChanged,     this, &ScreenInhibitor::evaluateState, Qt::QueuedConnection);
         connect(m_mpv, &MpvController::idleActiveChanged, this, &ScreenInhibitor::evaluateState);
     }
     evaluateState();

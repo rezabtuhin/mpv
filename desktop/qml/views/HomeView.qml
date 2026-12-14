@@ -14,14 +14,35 @@ SmoothScrollView {
 
     signal playMedia(string path, real resumePos)
     signal enqueueMedia(string path)
+    signal enterTheaterRequested()
     signal openFileRequested()
     signal openUrlRequested()
     signal addFolderRequested(string kind)
     signal contextMenuRequested(string kind, var item, real winX, real winY, var opts)
 
-    readonly property var heroItem: mediaLib.continueWatching.length > 0
-        ? mediaLib.continueWatching[0]
-        : (mediaLib.recentItems.length > 0 ? mediaLib.recentItems[0] : null)
+    readonly property bool heroIsCurrentMedia: mpv.hasMedia && mpv.currentPath.length > 0
+
+    readonly property var heroItem: {
+        if (heroIsCurrentMedia) {
+            var info = mediaLib.mediaInfoFor(mpv.currentPath)
+            var isAudio = !mpv.hasVideo || (info && info.kind === "music") || mediaLib.isAudioFile(mpv.currentPath)
+            var dur = mpv.duration > 0 ? mpv.duration : ((info && info.duration) ? info.duration : 0)
+            return {
+                path: mpv.currentPath,
+                title: mpv.tagTitle || (info && info.title ? info.title : "") || mpv.mediaTitle || mpv.filename || "Now playing",
+                artist: mpv.artist || (info && info.artist ? info.artist : ""),
+                kind: isAudio ? "music" : "video",
+                thumbUrl: (info && info.thumbUrl && info.thumbUrl.length > 0) ? info.thumbUrl : mediaLib.thumbUrl(mpv.currentPath),
+                duration: dur,
+                progress: (info && info.progress) ? info.progress : 0,
+                lastPositionText: (info && info.lastPositionText) ? info.lastPositionText : "0:00",
+                durationText: (info && info.durationText && info.durationText.length > 0) ? info.durationText : mpv.formatTime(dur)
+            }
+        }
+        if (mediaLib.continueWatching.length > 0) return mediaLib.continueWatching[0]
+        if (mediaLib.recentItems.length > 0) return mediaLib.recentItems[0]
+        return null
+    }
 
     readonly property bool heroIsMusic: heroItem !== null
         && (heroItem.kind === "music" || mediaLib.isAudioFile(heroItem.path || ""))
@@ -35,15 +56,53 @@ SmoothScrollView {
         return ""
     }
 
+    readonly property real heroDuration: heroIsCurrentMedia
+        ? (mpv.duration > 0 ? mpv.duration : (heroItem ? (heroItem.duration || 0) : 0))
+        : (heroItem ? (heroItem.duration || 0) : 0)
+
+    // Guard live mpv.position updates so hidden HomeView behind Theater Mode does zero work
+    readonly property real heroPosition: (heroIsCurrentMedia && root.isActiveView && root.visible)
+        ? mpv.position
+        : (heroItem ? ((heroItem.progress || 0) * heroDuration) : 0)
+
+    readonly property real heroProgress: heroIsCurrentMedia
+        ? (heroDuration > 0 ? Math.min(1.0, Math.max(0.0, heroPosition / heroDuration)) : 0.0)
+        : (heroItem ? (heroItem.progress || 0.0) : 0.0)
+
+    readonly property string heroStatusText: {
+        if (!heroItem) return ""
+        if (heroIsCurrentMedia) {
+            var prefix = mpv.paused
+                ? (heroIsMusic ? "Paused listening" : "Paused")
+                : (heroIsMusic ? "Now listening" : "Now playing")
+            if (heroDuration > 0) {
+                return prefix + "  —  " + mpv.formatTime(heroPosition) + " of " + mpv.formatTime(heroDuration)
+            }
+            return prefix
+        }
+        if (heroProgress > 0.02) {
+            return (heroIsMusic ? "Continue listening" : "Continue watching")
+                + "  —  " + heroItem.lastPositionText + " of " + heroItem.durationText
+        }
+        return "Ready to play"
+    }
+
+    property string lastHeroVisualKey: ""
+
     function syncHeroVisuals() {
         if (!heroItem) {
+            lastHeroVisualKey = ""
             mediaVisuals.clearHero()
             return
         }
+        var p = heroItem.path || ""
+        var key = (heroIsMusic ? "M|" : "V|") + p + "|" + (heroIsMusic ? heroArtist : Math.round(heroItem.duration || 0))
+        if (key === lastHeroVisualKey) return
+        lastHeroVisualKey = key
         if (heroIsMusic) {
-            mediaVisuals.requestHeroAudio(heroArtist, heroItem.path || "")
+            mediaVisuals.requestHeroAudio(heroArtist, p)
         } else {
-            mediaVisuals.requestHeroVideo(heroItem.path || "", heroItem.duration || 0)
+            mediaVisuals.requestHeroVideo(p, heroItem.duration || 0)
         }
     }
 
@@ -98,9 +157,11 @@ SmoothScrollView {
 
         // CINEMA HERO SPOTLIGHT (when media exists)
         Item {
+            id: heroBanner
             visible: root.heroItem !== null
             Layout.fillWidth: true
             Layout.preferredHeight: 276
+            clip: true
 
             // True rounded alpha mask so hero backdrop & scrims stay strictly inside Theme.radiusHero
             Rectangle {
@@ -201,47 +262,62 @@ SmoothScrollView {
             }
 
             ColumnLayout {
+                id: heroContentCol
                 anchors.left: parent.left
+                anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.leftMargin: 28
-                anchors.bottomMargin: 26
-                width: Math.min(540, parent.width - 56)
+                anchors.rightMargin: 28
+                anchors.bottomMargin: 24
                 spacing: 10
 
+                readonly property real textCapWidth: Math.min(560, Math.max(200, heroBanner.width - 56))
+
                 Text {
-                    text: root.heroItem && root.heroItem.progress > 0.02
-                        ? ((root.heroIsMusic ? "Continue listening" : "Continue watching")
-                           + "  —  " + root.heroItem.lastPositionText + " of " + root.heroItem.durationText)
-                        : "Ready to play"
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: heroContentCol.textCapWidth
+                    text: root.heroStatusText
                     color: "#D0D4DE"
                     font.family: Theme.fontBody
-                    font.pixelSize: 13
+                    font.pixelSize: heroBanner.width < 580 ? 12 : 13
                     font.weight: Font.Medium
+                    elide: Text.ElideRight
                 }
 
-                Column {
+                ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.maximumWidth: heroContentCol.textCapWidth
                     spacing: 3
 
                     Text {
-                        width: parent.width
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: heroContentCol.textCapWidth
                         text: root.heroItem ? root.heroItem.title : ""
                         color: "#FFFFFF"
                         font.family: Theme.fontDisplay
-                        font.pixelSize: 30
+                        font.pixelSize: {
+                            var w = heroBanner.width
+                            var len = text.length
+                            if (w < 580) return len > 28 ? 19 : 22
+                            if (w < 720) return len > 34 ? 21 : 25
+                            return len > 42 ? 24 : 29
+                        }
                         font.weight: Font.Bold
+                        lineHeight: 1.15
                         elide: Text.ElideRight
                         maximumLineCount: 2
-                        wrapMode: Text.WordWrap
+                        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                        clip: true
                     }
 
                     Text {
                         visible: root.heroIsMusic && root.heroArtist.length > 0
-                        width: parent.width
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: heroContentCol.textCapWidth
                         text: root.heroArtist
                         color: "#C4C8D4"
                         font.family: Theme.fontBody
-                        font.pixelSize: 14
+                        font.pixelSize: heroBanner.width < 580 ? 13 : 14
                         font.weight: Font.Medium
                         elide: Text.ElideRight
                     }
@@ -249,8 +325,8 @@ SmoothScrollView {
 
                 // Resume bar inside hero
                 Rectangle {
-                    visible: root.heroItem && root.heroItem.progress > 0.02
-                    Layout.preferredWidth: 260
+                    visible: root.heroItem && (root.heroIsCurrentMedia ? root.heroDuration > 0 : root.heroProgress > 0.02)
+                    Layout.preferredWidth: Math.min(260, Math.max(160, heroBanner.width - 56))
                     Layout.preferredHeight: 4
                     radius: 2
                     color: "#44FFFFFF"
@@ -261,7 +337,7 @@ SmoothScrollView {
                         anchors.bottom: parent.bottom
                         radius: 2
                         color: Theme.accent
-                        width: parent.width * (root.heroItem ? root.heroItem.progress : 0)
+                        width: parent.width * root.heroProgress
                     }
                 }
 
@@ -284,9 +360,16 @@ SmoothScrollView {
                             id: playHeroRow
                             anchors.centerIn: parent
                             spacing: 8
-                            IconGlyph { name: "play"; width: 14; height: 14; color: Theme.onAccent }
+                            IconGlyph {
+                                name: (root.heroIsCurrentMedia && !mpv.paused) ? "fullscreen" : "play"
+                                width: 14
+                                height: 14
+                                color: Theme.onAccent
+                            }
                             Text {
-                                text: root.heroItem && root.heroItem.progress > 0.02 ? "Resume" : "Play now"
+                                text: root.heroIsCurrentMedia
+                                    ? (mpv.paused ? "Resume" : "Open player")
+                                    : (root.heroProgress > 0.02 ? "Resume" : "Play now")
                                 color: Theme.onAccent
                                 font.family: Theme.fontBody
                                 font.pixelSize: 14
@@ -300,7 +383,11 @@ SmoothScrollView {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                if (root.heroItem) {
+                                if (!root.heroItem) return
+                                if (root.heroIsCurrentMedia) {
+                                    if (mpv.paused) mpv.setPaused(false)
+                                    root.enterTheaterRequested()
+                                } else {
                                     root.playMedia(root.heroItem.path, 0)
                                 }
                             }
@@ -308,6 +395,7 @@ SmoothScrollView {
                     }
 
                     Rectangle {
+                        visible: !root.heroIsCurrentMedia
                         Layout.preferredWidth: addQRow.implicitWidth + 28
                         Layout.preferredHeight: 38
                         radius: 19

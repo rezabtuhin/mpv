@@ -6,6 +6,7 @@
 #include <QMetaObject>
 #include <QSet>
 #include <QStandardPaths>
+#include <QTransform>
 #include <QUrl>
 #include <QtMath>
 #include <cstring>
@@ -15,6 +16,8 @@ enum HookId : uint64_t {
     HOOK_ON_LOAD = 1001,
     HOOK_ON_PRELOADED = 1002
 };
+
+constexpr uint64_t kScreenshotReplyBase = 9000000ULL;
 
 enum PropId : uint64_t {
     PROP_PAUSE = 1,
@@ -121,6 +124,8 @@ MpvController::MpvController(double initialVolume, bool initialMuted, QObject *p
     mpv_set_option_string(m_mpv, "ytdl", "yes");
     mpv_set_option_string(m_mpv, "audio-pitch-correction", "yes");
     mpv_set_option_string(m_mpv, "audio-fallback-to-null", "yes");
+    mpv_set_option_string(m_mpv, "audio-buffer", "0.08");
+    mpv_set_option_string(m_mpv, "audio-client-name", "Rez Player");
     mpv_set_option_string(m_mpv, "sub-auto", "fuzzy");
     mpv_set_option_string(m_mpv, "volume-max", "150");
     mpv_set_option(m_mpv, "volume", MPV_FORMAT_DOUBLE, &m_volume);
@@ -199,6 +204,14 @@ MpvController::MpvController(double initialVolume, bool initialMuted, QObject *p
     mpv_set_wakeup_callback(m_mpv, &MpvController::onMpvWakeup, this);
     m_progressTimer.start();
     m_posEmitTimer.start();
+
+    m_pauseCheckpointTimer.setSingleShot(true);
+    m_pauseCheckpointTimer.setInterval(350);
+    connect(&m_pauseCheckpointTimer, &QTimer::timeout, this, [this]() {
+        if (m_paused && m_fileLoaded && !m_restoringFile) {
+            emitProgressCheckpoint();
+        }
+    });
 }
 
 MpvController::~MpvController()
@@ -245,6 +258,9 @@ void MpvController::processMpvEvents()
         switch (ev->event_id) {
         case MPV_EVENT_PROPERTY_CHANGE:
             handlePropertyChange(ev->reply_userdata, static_cast<mpv_event_property *>(ev->data));
+            break;
+        case MPV_EVENT_COMMAND_REPLY:
+            handleCommandReply(ev->reply_userdata, ev->error, static_cast<mpv_event_command *>(ev->data));
             break;
         case MPV_EVENT_HOOK: {
             auto *hook = static_cast<mpv_event_hook *>(ev->data);
@@ -307,7 +323,11 @@ void MpvController::handlePropertyChange(uint64_t propId, mpv_event_property *pr
             if (m_paused != val) {
                 m_paused = val;
                 emit pausedChanged();
-                if (m_paused) flushPlaybackState();
+            }
+            if (val) {
+                m_pauseCheckpointTimer.start();
+            } else {
+                m_pauseCheckpointTimer.stop();
             }
         }
         break;
@@ -1846,12 +1866,21 @@ void MpvController::togglePause()
 
 void MpvController::setPaused(bool pause)
 {
+    if (!m_mpv) return;
+    // Dispatch pause/play to libmpv FIRST so audio/video responds immediately,
+    // before any QML bindings, library timers, or D-Bus listeners run.
+    int flag = pause ? 1 : 0;
+    mpv_set_property_async(m_mpv, 0, "pause", MPV_FORMAT_FLAG, &flag);
+
     if (m_paused != pause) {
         m_paused = pause;
         emit pausedChanged();
     }
-    int flag = pause ? 1 : 0;
-    mpv_set_property_async(m_mpv, 0, "pause", MPV_FORMAT_FLAG, &flag);
+    if (pause) {
+        m_pauseCheckpointTimer.start();
+    } else {
+        m_pauseCheckpointTimer.stop();
+    }
 }
 
 void MpvController::stop()
@@ -2341,10 +2370,210 @@ void MpvController::resetVideoTransforms()
 
 void MpvController::takeScreenshot(bool includeSubtitles)
 {
+    if (!m_mpv || !m_hasVideo) {
+        emit toastMessage(QStringLiteral("No video frame to capture"));
+        return;
+    }
+    emit screenshotRequested(includeSubtitles);
+}
+
+QSize MpvController::nativeFrameSize() const
+{
+    if (!m_mpv || !m_hasVideo) return {};
+
+    int64_t w = 0;
+    int64_t h = 0;
+    if (mpv_get_property(m_mpv, "video-out-params/dw", MPV_FORMAT_INT64, &w) < 0 || w <= 0) {
+        mpv_get_property(m_mpv, "video-out-params/w", MPV_FORMAT_INT64, &w);
+    }
+    if (mpv_get_property(m_mpv, "video-out-params/dh", MPV_FORMAT_INT64, &h) < 0 || h <= 0) {
+        mpv_get_property(m_mpv, "video-out-params/h", MPV_FORMAT_INT64, &h);
+    }
+    if (w <= 0 || h <= 0) {
+        mpv_get_property(m_mpv, "video-params/dw", MPV_FORMAT_INT64, &w);
+        mpv_get_property(m_mpv, "video-params/dh", MPV_FORMAT_INT64, &h);
+    }
+    if (w <= 0 || h <= 0) {
+        w = m_videoWidth;
+        h = m_videoHeight;
+    }
+    if (w <= 0 || h <= 0) return {};
+
+    int64_t rot = 0;
+    if (mpv_get_property(m_mpv, "video-out-params/rotate", MPV_FORMAT_INT64, &rot) >= 0) {
+        const int normRot = static_cast<int>(((rot % 360) + 360) % 360);
+        if (normRot == 90 || normRot == 270) {
+            std::swap(w, h);
+        }
+    }
+    return QSize(static_cast<int>(w), static_cast<int>(h));
+}
+
+bool MpvController::prepareNativeScreenshot(bool includeSubtitles)
+{
+    if (!m_mpv) return false;
+    bool changed = false;
+
+    int curSubVis = m_subVisible ? 1 : 0;
+    mpv_get_property(m_mpv, "sub-visibility", MPV_FORMAT_FLAG, &curSubVis);
+    const bool wantSubVis = includeSubtitles;
+    if ((curSubVis != 0) != wantSubVis) {
+        if (!m_shotOverrodeSub) {
+            m_shotOrigSubVisible = (curSubVis != 0);
+            m_shotOverrodeSub = true;
+        }
+        int flag = wantSubVis ? 1 : 0;
+        mpv_set_property(m_mpv, "sub-visibility", MPV_FORMAT_FLAG, &flag);
+        changed = true;
+    }
+
+    double curZoom = m_videoZoom;
+    mpv_get_property(m_mpv, "video-zoom", MPV_FORMAT_DOUBLE, &curZoom);
+    if (qAbs(curZoom) > 0.001) {
+        if (!m_shotOverrodeZoom) {
+            m_shotOrigZoom = curZoom;
+            m_shotOverrodeZoom = true;
+        }
+        double zero = 0.0;
+        mpv_set_property(m_mpv, "video-zoom", MPV_FORMAT_DOUBLE, &zero);
+        changed = true;
+    }
+
+    return changed;
+}
+
+void MpvController::finishNativeScreenshot()
+{
+    if (!m_mpv) {
+        m_shotOverrodeSub = false;
+        m_shotOverrodeZoom = false;
+        return;
+    }
+    if (m_shotOverrodeSub) {
+        int flag = m_shotOrigSubVisible ? 1 : 0;
+        mpv_set_property(m_mpv, "sub-visibility", MPV_FORMAT_FLAG, &flag);
+        m_shotOverrodeSub = false;
+    }
+    if (m_shotOverrodeZoom) {
+        double z = m_shotOrigZoom;
+        mpv_set_property(m_mpv, "video-zoom", MPV_FORMAT_DOUBLE, &z);
+        m_shotOverrodeZoom = false;
+    }
+}
+
+void MpvController::captureScreenshotFrame(bool includeSubtitles)
+{
+    if (!m_mpv || !m_hasVideo) {
+        emit screenshotFrameFailed();
+        return;
+    }
+
+    const uint64_t reqSeq = ++m_screenshotReqSeq;
     const char *mode = includeSubtitles ? "subtitles" : "video";
-    const char *args[] = {"screenshot", mode, nullptr};
-    mpv_command_async(m_mpv, 0, args);
-    emit toastMessage(QStringLiteral("Screenshot saved"));
+    mpv_node items[3]{};
+    items[0].format = MPV_FORMAT_STRING;
+    items[0].u.string = const_cast<char *>("screenshot-raw");
+    items[1].format = MPV_FORMAT_STRING;
+    items[1].u.string = const_cast<char *>(mode);
+    items[2].format = MPV_FORMAT_STRING;
+    items[2].u.string = const_cast<char *>("rgba");
+
+    mpv_node_list list{};
+    list.num = 3;
+    list.values = items;
+    list.keys = nullptr;
+
+    mpv_node cmd{};
+    cmd.format = MPV_FORMAT_NODE_ARRAY;
+    cmd.u.list = &list;
+
+    if (mpv_command_node_async(m_mpv, kScreenshotReplyBase + reqSeq, &cmd) < 0) {
+        emit screenshotFrameFailed();
+    }
+}
+
+void MpvController::handleCommandReply(uint64_t replyId, int error, mpv_event_command *cmd)
+{
+    if (replyId < kScreenshotReplyBase || replyId > kScreenshotReplyBase + m_screenshotReqSeq) {
+        return;
+    }
+    // Drop stale replies if the user toggled subtitles before an earlier capture finished
+    if (replyId != kScreenshotReplyBase + m_screenshotReqSeq) {
+        return;
+    }
+
+    if (error < 0 || !cmd || cmd->result.format != MPV_FORMAT_NODE_MAP || !cmd->result.u.list) {
+        emit screenshotFrameFailed();
+        return;
+    }
+
+    int64_t w = 0;
+    int64_t h = 0;
+    int64_t stride = 0;
+    QByteArray formatName;
+    const uchar *rawData = nullptr;
+    size_t rawSize = 0;
+
+    const mpv_node_list *map = cmd->result.u.list;
+    for (int i = 0; i < map->num; ++i) {
+        const char *k = map->keys ? map->keys[i] : nullptr;
+        if (!k) continue;
+        const mpv_node &v = map->values[i];
+        if (std::strcmp(k, "w") == 0 && v.format == MPV_FORMAT_INT64) {
+            w = v.u.int64;
+        } else if (std::strcmp(k, "h") == 0 && v.format == MPV_FORMAT_INT64) {
+            h = v.u.int64;
+        } else if (std::strcmp(k, "stride") == 0 && v.format == MPV_FORMAT_INT64) {
+            stride = v.u.int64;
+        } else if (std::strcmp(k, "format") == 0 && v.format == MPV_FORMAT_STRING && v.u.string) {
+            formatName = QByteArray(v.u.string).toLower();
+        } else if (std::strcmp(k, "data") == 0 && v.format == MPV_FORMAT_BYTE_ARRAY && v.u.ba) {
+            rawData = static_cast<const uchar *>(v.u.ba->data);
+            rawSize = v.u.ba->size;
+        }
+    }
+
+    if (w <= 0 || h <= 0 || stride < w * 4 || !rawData || rawSize < static_cast<size_t>(stride) * static_cast<size_t>(h)) {
+        emit screenshotFrameFailed();
+        return;
+    }
+
+    const bool isBgr = (formatName == "bgra" || formatName == "bgr0");
+    QImage img(static_cast<int>(w), static_cast<int>(h), QImage::Format_RGBA8888);
+    if (img.isNull()) {
+        emit screenshotFrameFailed();
+        return;
+    }
+
+    for (int y = 0; y < h; ++y) {
+        const uchar *srcRow = rawData + static_cast<size_t>(y) * static_cast<size_t>(stride);
+        uchar *dstRow = img.scanLine(y);
+        if (!isBgr) {
+            std::memcpy(dstRow, srcRow, static_cast<size_t>(w) * 4);
+            for (int x = 0; x < w; ++x) {
+                dstRow[x * 4 + 3] = 0xFF;
+            }
+        } else {
+            for (int x = 0; x < w; ++x) {
+                dstRow[x * 4 + 0] = srcRow[x * 4 + 2];
+                dstRow[x * 4 + 1] = srcRow[x * 4 + 1];
+                dstRow[x * 4 + 2] = srcRow[x * 4 + 0];
+                dstRow[x * 4 + 3] = 0xFF;
+            }
+        }
+    }
+
+    // Apply effective rotation (container metadata + manual R rotation) since vo=libmpv SW screenshot returns unrotated frames
+    int64_t rot = 0;
+    if (m_mpv && mpv_get_property(m_mpv, "video-out-params/rotate", MPV_FORMAT_INT64, &rot) >= 0) {
+        const int normRot = static_cast<int>(((rot % 360) + 360) % 360);
+        if (normRot == 90 || normRot == 180 || normRot == 270) {
+            img = img.transformed(QTransform().rotate(normRot), Qt::SmoothTransformation);
+        }
+    }
+
+    finishNativeScreenshot();
+    emit screenshotFrameCaptured(img);
 }
 
 void MpvController::applyEngineSettings(const QVariantMap &s)

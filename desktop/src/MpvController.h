@@ -1,13 +1,16 @@
 #pragma once
 
+#include <QImage>
 #include <QObject>
 #include <QSet>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QElapsedTimer>
+#include <QTimer>
 #include <atomic>
 #include <functional>
 
@@ -204,6 +207,10 @@ public:
     Q_INVOKABLE void setAspectOverride(const QString &aspect);
     Q_INVOKABLE void resetVideoTransforms();
     Q_INVOKABLE void takeScreenshot(bool includeSubtitles = true);
+    Q_INVOKABLE QSize nativeFrameSize() const;
+    Q_INVOKABLE bool prepareNativeScreenshot(bool includeSubtitles);
+    Q_INVOKABLE void finishNativeScreenshot();
+    Q_INVOKABLE void captureScreenshotFrame(bool includeSubtitles = true);
 
     Q_INVOKABLE void applyEngineSettings(const QVariantMap &settings);
     Q_INVOKABLE void flushPlaybackState();
@@ -251,6 +258,9 @@ signals:
     void techInfoChanged();
 
     void toastMessage(const QString &message);
+    void screenshotRequested(bool includeSubtitles);
+    void screenshotFrameCaptured(const QImage &image);
+    void screenshotFrameFailed();
     void playbackProgress(const QString &path, const QString &title, double position, double duration, bool isVideo);
     void playbackProgressCheckpoint(const QString &path, const QString &title, double position, double duration, bool isVideo, const QVariantMap &state);
     void audioPlayCounted(const QString &path);
@@ -265,6 +275,7 @@ private slots:
 private:
     static void onMpvWakeup(void *ctx);
     void handlePropertyChange(uint64_t propId, mpv_event_property *prop);
+    void handleCommandReply(uint64_t replyId, int error, mpv_event_command *cmd);
     void updateTracksFromNode(const mpv_node *node);
     void updateChaptersFromNode(const mpv_node *node);
     void updatePlaylistFromNode(const mpv_node *node);
@@ -360,7 +371,13 @@ private:
 
     QElapsedTimer m_progressTimer;
     QElapsedTimer m_posEmitTimer;
+    QTimer m_pauseCheckpointTimer;
     double m_lastEmittedPosition = -1.0;
     std::atomic<bool> m_wakeupPending{false};
+    uint64_t m_screenshotReqSeq = 0;
+    bool m_shotOverrodeSub = false;
+    bool m_shotOrigSubVisible = true;
+    bool m_shotOverrodeZoom = false;
+    double m_shotOrigZoom = 0.0;
     QSet<QString> m_deletedPathsSuppress;
 };

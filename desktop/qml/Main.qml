@@ -121,7 +121,7 @@ Window {
     property string pendingFolderKind: "video"
     property int pendingPlaylistId: -1
     readonly property bool popupDialogOpen: openUrlDialog.opened
-    readonly property bool modalDialogOpen: openUrlDialog.opened || commandPalette.opened || settingsModal.opened || mediaContextMenu.isAnyModalOpen || fileBrowserModal.opened
+    readonly property bool modalDialogOpen: openUrlDialog.opened || commandPalette.opened || settingsModal.opened || mediaContextMenu.isAnyModalOpen || screenshotModal.opened || fileBrowserModal.opened
 
     function openMediaFilesPicker() {
         fileBrowserModal.openBrowser({
@@ -197,6 +197,18 @@ Window {
                 : "Rez Player will index videos and generate thumbnails for this folder",
             confirmLabel: "Add",
             defaultHint: pendingFolderKind
+        })
+    }
+
+    function openScreenshotFolderPicker(currentDir) {
+        fileBrowserModal.openBrowser({
+            purpose: "screenshot-save-dir",
+            mode: "folder",
+            filterMode: "folders",
+            title: "Choose screenshot folder",
+            subtitle: "Select where screenshots should be saved on your device",
+            confirmLabel: "Select folder",
+            initialPath: currentDir
         })
     }
 
@@ -332,10 +344,67 @@ Window {
         }
     }
 
+    property bool pendingShotSubtitles: true
+    property int pendingShotW: 0
+    property int pendingShotH: 0
+
+    Timer {
+        id: nativeShotDelayTimer
+        interval: 55
+        repeat: false
+        onTriggered: {
+            if (!screenshotModal.opened) {
+                mpv.finishNativeScreenshot()
+                return
+            }
+            if (!mpvVideo.captureNativeFrame(appWindow.pendingShotW, appWindow.pendingShotH)) {
+                mpv.finishNativeScreenshot()
+                mpv.captureScreenshotFrame(appWindow.pendingShotSubtitles)
+            }
+        }
+    }
+
+    function triggerNativeScreenshotCapture(includeSubtitles) {
+        if (!mpv.hasVideo) return
+        nativeShotDelayTimer.stop()
+        pendingShotSubtitles = includeSubtitles
+        screenshotMgr.beginCapture(mpv.mediaTitle || mpv.filename, mpv.position, includeSubtitles)
+        var sz = mpv.nativeFrameSize()
+        if (mpvVideo.renderReady && sz.width > 0 && sz.height > 0) {
+            pendingShotW = sz.width
+            pendingShotH = sz.height
+            var needsWait = mpv.prepareNativeScreenshot(includeSubtitles)
+            if (needsWait) {
+                nativeShotDelayTimer.restart()
+            } else if (!mpvVideo.captureNativeFrame(sz.width, sz.height)) {
+                mpv.finishNativeScreenshot()
+                mpv.captureScreenshotFrame(includeSubtitles)
+            }
+        } else {
+            mpv.captureScreenshotFrame(includeSubtitles)
+        }
+    }
+
     Connections {
         target: mpv
         function onToastMessage(msg) {
             playerHud.showToast(msg)
+        }
+        function onScreenshotRequested(includeSubtitles) {
+            if (!mpv.hasVideo) return
+            playerHud.closePopover()
+            commandPalette.close()
+            mediaContextMenu.closeAll()
+            settingsModal.close()
+            var wasPlaying = !mpv.paused
+            if (wasPlaying) mpv.setPaused(true)
+            appWindow.triggerNativeScreenshotCapture(includeSubtitles)
+            screenshotModal.open(wasPlaying)
+        }
+        function onScreenshotFrameFailed() {
+            mpv.finishNativeScreenshot()
+            if (!screenshotModal.opened) return
+            screenshotMgr.setCaptureError("Could not capture native video frame")
         }
         function onCurrentPathChanged() {
             if (mpv.currentPath.length > 0 && !mpv.hasVideo) {
@@ -552,6 +621,7 @@ Window {
                         isActiveView: appWindow.currentSection === "home" && !appWindow.theaterMode
                         onPlayMedia: (p, pos) => appWindow.playMediaFile(p, pos, true)
                         onEnqueueMedia: (p) => mpv.openFile(p, true, 0)
+                        onEnterTheaterRequested: appWindow.enterTheater()
                         onOpenFileRequested: appWindow.openMediaFilesPicker()
                         onOpenUrlRequested: openUrlDialog.open()
                         onAddFolderRequested: (k) => appWindow.openAddFolderPicker(k)
@@ -722,6 +792,18 @@ Window {
         onRenderReadyChanged: {
             if (renderReady) appWindow.loadStartupFilesIfNeeded()
         }
+        onNativeFrameCaptured: (image) => {
+            mpv.finishNativeScreenshot()
+            if (screenshotModal.opened) {
+                screenshotMgr.setCapturedImage(image)
+            }
+        }
+        onNativeFrameCaptureFailed: {
+            mpv.finishNativeScreenshot()
+            if (screenshotModal.opened) {
+                mpv.captureScreenshotFrame(appWindow.pendingShotSubtitles)
+            }
+        }
 
         // Hover expand overlay & click-to-theater when docked in MiniPlayer
         Rectangle {
@@ -822,6 +904,7 @@ Window {
         }
         function onEscapeRequested() {
             if (fileBrowserModal.handleEscape()) return
+            if (screenshotModal.handleEscape()) return
             if (mediaContextMenu.handleEscape()) return
             if (commandPalette.opened) commandPalette.close()
             else if (settingsModal.opened) settingsModal.handleEscape()
@@ -831,6 +914,7 @@ Window {
         }
         function onOpenCommandPaletteRequested(prefix) {
             fileBrowserModal.close()
+            screenshotModal.close()
             mediaContextMenu.closeAll()
             if (settingsModal.opened) settingsModal.close()
             if (commandPalette.opened && prefix === "") {
@@ -841,6 +925,7 @@ Window {
         }
         function onOpenSettingsRequested() {
             fileBrowserModal.close()
+            screenshotModal.close()
             mediaContextMenu.closeAll()
             if (commandPalette.opened) commandPalette.close()
             if (settingsModal.opened) settingsModal.close()
@@ -1011,6 +1096,22 @@ Window {
         }
     }
 
+    ScreenshotModal {
+        id: screenshotModal
+        z: 63
+        enabled: !fileBrowserModal.opened
+        onChooseFolderRequested: (dir) => appWindow.openScreenshotFolderPicker(dir)
+        onRecaptureRequested: (includeSubs) => appWindow.triggerNativeScreenshotCapture(includeSubs)
+        onClosedWithResume: (shouldResume) => {
+            nativeShotDelayTimer.stop()
+            mpv.finishNativeScreenshot()
+            if (shouldResume && mpv.hasMedia && mpv.paused) {
+                mpv.setPaused(false)
+            }
+        }
+        onToastRequested: (msg) => appWindow.showAppToast(msg)
+    }
+
     FileBrowserModal {
         id: fileBrowserModal
         z: 64
@@ -1041,6 +1142,8 @@ Window {
             } else if (purpose === "add-folder") {
                 mediaLib.addFolder(paths[0], appWindow.pendingFolderKind)
                 appWindow.showAppToast(appWindow.pendingFolderKind === "music" ? "Music folder added" : "Video folder added")
+            } else if (purpose === "screenshot-save-dir") {
+                screenshotMgr.saveDir = paths[0]
             }
         }
     }

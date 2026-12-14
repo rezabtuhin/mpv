@@ -1,6 +1,9 @@
 #pragma once
 
+#include <QImage>
+#include <QMutex>
 #include <QQuickFramebufferObject>
+#include <QSize>
 #include <atomic>
 
 class MpvController;
@@ -23,10 +26,17 @@ public:
     void markRenderReady();
     void requestRenderUpdate();
 
+    // Captures the exact current video frame directly on the GPU at its true native dimensions
+    // (width x height, zero black bars, zero window scaling, full HDR/color quality).
+    Q_INVOKABLE bool captureNativeFrame(int width, int height);
+    QSize takePendingCaptureSize();
+
 signals:
     void controllerChanged();
     void renderReadyChanged();
     void renderUpdateRequested();
+    void nativeFrameCaptured(const QImage &image);
+    void nativeFrameCaptureFailed();
 
 private slots:
     void doUpdate();
@@ -35,4 +45,6 @@ private:
     MpvController *m_controller = nullptr;
     bool m_renderReady = false;
     std::atomic<bool> m_updatePending{false};
+    QMutex m_captureMutex;
+    QSize m_pendingCaptureSize;
 };

@@ -213,9 +213,12 @@ protected:
         case Qt::Key_Space:
         case Qt::Key_K:
         case Qt::Key_MediaTogglePlayPause:
-            if (noCtrlAlt) {
+            if (noCtrlAlt && !ke->isAutoRepeat()) {
                 m_mpv->togglePause();
                 emit wakeHudRequested();
+                return true;
+            }
+            if (noCtrlAlt && ke->isAutoRepeat()) {
                 return true;
             }
             break;
