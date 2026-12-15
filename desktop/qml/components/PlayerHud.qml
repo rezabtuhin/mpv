@@ -946,6 +946,7 @@ Item {
                         : ""
                     color: "#F2F4F8"
                     font.family: Theme.fontMono
+                    font.features: ({ "tnum": 1 })
                     font.pixelSize: 15
                     font.weight: Font.Medium
                 }

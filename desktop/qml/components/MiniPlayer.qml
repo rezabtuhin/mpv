@@ -237,6 +237,7 @@ Item {
                             : ""
                         color: Theme.muted
                         font.family: Theme.fontMono
+                        font.features: ({ "tnum": 1 })
                         font.pixelSize: 11
                     }
                 }

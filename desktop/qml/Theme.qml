@@ -98,10 +98,10 @@ QtObject {
     readonly property color scrimMid: "#80090A0D"
     readonly property color scrimTransparent: "#00090A0D"
 
-    // Typography Families
-    readonly property string fontDisplay: "Inter Display"
+    // Typography Families (unified Inter everywhere)
+    readonly property string fontDisplay: "Inter"
     readonly property string fontBody: "Inter"
-    readonly property string fontMono: "Fira Code"
+    readonly property string fontMono: "Inter"
 
     // Radii Hierarchy (macOS concentric geometry)
     readonly property int radiusWindow: 16

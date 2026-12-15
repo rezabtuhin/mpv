@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Lyrics parser, cache, and provider prioritization adapted from ytm-rs
+// by grapedjuice (https://github.com/grapedjuice/ytm-rs, GPL-3.0).
 #pragma once
 
 #include <QDateTime>
@@ -36,6 +39,9 @@ class LyricsManager : public QObject {
     Q_PROPERTY(bool showSubLines READ showSubLines WRITE setShowSubLines NOTIFY prefsChanged)
     Q_PROPERTY(bool quickScroll READ quickScroll WRITE setQuickScroll NOTIFY prefsChanged)
     Q_PROPERTY(QVariantList providerOrder READ providerOrder NOTIFY prefsChanged)
+    Q_PROPERTY(QString proxyUrl READ proxyUrl WRITE setProxyUrl NOTIFY prefsChanged)
+    Q_PROPERTY(QString defaultProxyUrl READ defaultProxyUrl CONSTANT)
+    Q_PROPERTY(QString effectiveProxyUrl READ effectiveProxyUrl NOTIFY prefsChanged)
     Q_PROPERTY(int cachedTrackCount READ cachedTrackCount NOTIFY cacheChanged)
     Q_PROPERTY(QString currentTrackLabel READ currentTrackLabel NOTIFY lyricsChanged)
     Q_PROPERTY(QString statusText READ statusText NOTIFY lyricsChanged)
@@ -97,6 +103,10 @@ public:
     bool quickScroll() const { return m_quickScroll; }
     void setQuickScroll(bool quick);
     QVariantList providerOrder() const;
+    QString proxyUrl() const { return m_proxyUrl; }
+    void setProxyUrl(const QString &url);
+    QString defaultProxyUrl() const;
+    QString effectiveProxyUrl() const;
     int cachedTrackCount() const;
     QString currentTrackLabel() const;
     QString statusText() const { return m_statusText; }
@@ -120,6 +130,7 @@ public:
     Q_INVOKABLE void resetLineTrim();
     Q_INVOKABLE void setProviderEnabled(const QString &providerKey, bool enabled);
     Q_INVOKABLE void moveProvider(int fromIndex, int toIndex);
+    Q_INVOKABLE void resetProxyUrl();
     Q_INVOKABLE void clearCache();
     Q_INVOKABLE void resetLyricsDefaults();
     Q_INVOKABLE QString copyableText() const;
@@ -158,6 +169,7 @@ private:
         QString artist;
         QString mainArtist;
         QString album;
+        QString embeddedLyrics;
         int durationSec = 0;
         int pendingReplies = 0;
         bool allNetworkOk = true;
@@ -230,5 +242,6 @@ private:
     bool m_showBgVocals = true;
     bool m_showSubLines = true;
     bool m_quickScroll = false;
+    QString m_proxyUrl;
     QVector<ProviderEntry> m_providerOrder;
 };

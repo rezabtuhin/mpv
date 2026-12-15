@@ -1515,13 +1515,23 @@ Item {
                                                 }
 
                                                 SmallBtn {
+                                                    id: clearLyricsCacheBtn
                                                     label: "Clear cache"
-                                                    onClicked: lyricsMgr.clearCache()
+                                                    confirmedLabel: "Cleared"
+                                                    onClicked: {
+                                                        lyricsMgr.clearCache()
+                                                        flashConfirmed()
+                                                    }
                                                 }
 
                                                 SmallBtn {
+                                                    id: resetLyricsBtn
                                                     label: "Reset lyrics"
-                                                    onClicked: lyricsMgr.resetLyricsDefaults()
+                                                    confirmedLabel: "Reset"
+                                                    onClicked: {
+                                                        lyricsMgr.resetLyricsDefaults()
+                                                        flashConfirmed()
+                                                    }
                                                 }
                                             }
                                         }
@@ -2310,34 +2320,84 @@ Item {
     }
 
     component SmallBtn: Rectangle {
+        id: sbRoot
         property string label: ""
+        property string confirmedLabel: ""
+        property bool confirmed: false
         signal clicked()
-        implicitWidth: sbLbl.implicitWidth + 24
+
+        function flashConfirmed() {
+            if (confirmedLabel.length === 0) return
+            confirmed = true
+            sbConfirmTimer.restart()
+        }
+
+        Timer {
+            id: sbConfirmTimer
+            interval: 1800
+            repeat: false
+            onTriggered: sbRoot.confirmed = false
+        }
+
+        implicitWidth: Math.max(sbBaseMetrics.implicitWidth + 24, sbRow.implicitWidth + 24)
         implicitHeight: 32
         Layout.preferredWidth: implicitWidth
         Layout.preferredHeight: implicitHeight
         radius: 16
-        color: sbArea.pressed ? Theme.capsulePressed : (sbArea.containsMouse ? Theme.capsuleHover : Theme.capsuleBg)
+        color: sbRoot.confirmed
+            ? Theme.accentMuted
+            : (sbArea.pressed ? Theme.capsulePressed : (sbArea.containsMouse ? Theme.capsuleHover : Theme.capsuleBg))
         border.width: 1
-        border.color: Theme.capsuleBorder
+        border.color: sbRoot.confirmed
+            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.55)
+            : Theme.capsuleBorder
         scale: sbArea.pressed ? 0.96 : 1.0
-        Behavior on color { ColorAnimation { duration: 110 } }
+        Behavior on color { ColorAnimation { duration: 130 } }
+        Behavior on border.color { ColorAnimation { duration: 130 } }
         Behavior on scale { NumberAnimation { duration: 90 } }
+
+        // Hidden metric reference so width stays rock-steady when switching to confirmed state
         Text {
-            id: sbLbl
-            anchors.centerIn: parent
-            text: parent.label
-            color: Theme.ink
+            id: sbBaseMetrics
+            visible: false
+            text: sbRoot.label
             font.family: Theme.fontBody
             font.pixelSize: 12
             font.weight: Font.Medium
+        }
+
+        Row {
+            id: sbRow
+            anchors.centerIn: parent
+            spacing: 5
+
+            IconGlyph {
+                visible: sbRoot.confirmed
+                anchors.verticalCenter: parent.verticalCenter
+                name: "check"
+                width: 13
+                height: 13
+                strokeWidth: 2.2
+                color: Theme.accent
+            }
+
+            Text {
+                id: sbLbl
+                anchors.verticalCenter: parent.verticalCenter
+                text: (sbRoot.confirmed && sbRoot.confirmedLabel.length > 0) ? sbRoot.confirmedLabel : sbRoot.label
+                color: sbRoot.confirmed ? Theme.accent : Theme.ink
+                font.family: Theme.fontBody
+                font.pixelSize: 12
+                font.weight: sbRoot.confirmed ? Font.DemiBold : Font.Medium
+                Behavior on color { ColorAnimation { duration: 130 } }
+            }
         }
         MouseArea {
             id: sbArea
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: parent.clicked()
+            onClicked: sbRoot.clicked()
         }
     }
 }

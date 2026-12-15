@@ -1,6 +1,7 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFileInfo>
+#include <QFont>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -40,6 +41,7 @@ int main(int argc, char *argv[])
     app.setApplicationVersion(QStringLiteral(MPV_DESKTOP_VERSION));
     app.setDesktopFileName(QStringLiteral("mpv-desktop"));
     app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/MpvDesktop/assets/app-icon.png")));
+    app.setFont(QFont(QStringLiteral("Inter")));
 
     // Mandatory for libmpv: Qt sets locale from environment, but libmpv requires C numeric locale.
     std::setlocale(LC_NUMERIC, "C");

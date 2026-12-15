@@ -186,9 +186,14 @@ if(UNIX AND NOT APPLE AND KF6WindowSystem_FOUND)
     message(STATUS "Enabling native KDE KWin glass backdrop blur via KF6::WindowSystem")
 endif()
 
+# Default self-hosted Cloudflare Worker lyrics proxy URL baked into builds
+# (can still be overridden at runtime in Settings -> Lyrics sources, or at configure time via -DRAYHUM_LYRICS_PROXY_URL=...)
+set(RAYHUM_LYRICS_PROXY_URL "https://rayhum-lyrics.telosneural.workers.dev/v2/lyrics" CACHE STRING "Default Rayhum lyrics proxy worker URL")
+
 # Optional native display interop headers for zero-copy VAAPI/DMA-BUF hwdec on Wayland/X11
 target_compile_definitions(mpv-desktop PRIVATE
     MPV_DESKTOP_VERSION="${PROJECT_VERSION}"
+    RAYHUM_DEFAULT_LYRICS_PROXY_URL="${RAYHUM_LYRICS_PROXY_URL}"
 )
 
 if(UNIX AND NOT APPLE)

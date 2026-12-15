@@ -340,7 +340,11 @@ Window {
     Connections {
         target: lyricsMgr
         function onToastMessage(msg) {
-            playerHud.showToast(msg)
+            if (appWindow.theaterMode) {
+                playerHud.showToast(msg)
+            } else {
+                appWindow.showAppToast(msg)
+            }
         }
     }
 

@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Portions of the TTML/LRC/QRC lyrics parsing, caching, and provider preference
+// logic in this file are adapted from ytm-rs by grapedjuice
+// (https://github.com/grapedjuice/ytm-rs), licensed under GPL-3.0.
+// Online lyrics may also be retrieved from Unison (https://unison.betterlyrics.org,
+// Unison Community License) and LRCLIB (https://lrclib.net, MIT).
 #include "LyricsManager.h"
 
 #include <QClipboard>
@@ -27,10 +33,13 @@ constexpr qint64 kCacheTtlEmptySec = 3LL * 24 * 3600;
 constexpr int kMemCacheCap = 16;
 constexpr int kCacheVersion = 1;
 
-const QString kBetterLyricsProxy = QStringLiteral("https://ytm-rs-lyrics.grapedjuice.workers.dev/v2/lyrics");
+#ifndef RAYHUM_DEFAULT_LYRICS_PROXY_URL
+#define RAYHUM_DEFAULT_LYRICS_PROXY_URL ""
+#endif
+
 const QString kUnisonApi = QStringLiteral("https://unison.betterlyrics.org/lyrics");
 const QString kLrclibSearch = QStringLiteral("https://lrclib.net/api/search");
-const QByteArray kUserAgent = QByteArrayLiteral("Rayhum/1.0 (https://github.com/mpv-player/mpv)");
+const QByteArray kUserAgent = QByteArrayLiteral("Rayhum/1.0 (Desktop Media Player; Qt6)");
 
 QString normalizeLocalPath(const QString &path)
 {
@@ -440,6 +449,50 @@ void LyricsManager::setQuickScroll(bool quick)
     m_quickScroll = quick;
     savePrefs();
     emit prefsChanged();
+}
+
+QString LyricsManager::defaultProxyUrl() const
+{
+    return QString::fromUtf8(RAYHUM_DEFAULT_LYRICS_PROXY_URL).trimmed();
+}
+
+QString LyricsManager::effectiveProxyUrl() const
+{
+    const QString custom = m_proxyUrl.trimmed();
+    if (!custom.isEmpty()) return custom;
+    return defaultProxyUrl();
+}
+
+void LyricsManager::setProxyUrl(const QString &url)
+{
+    const QString clean = url.trimmed();
+    if (m_proxyUrl == clean) return;
+    m_proxyUrl = clean;
+    m_proxyDownUntilMs = 0;
+    savePrefs();
+    emit prefsChanged();
+
+    // Clear cached results for active track and refresh immediately if playing
+    if (!m_req.cacheKey.isEmpty()) {
+        m_memCache.remove(m_req.cacheKey);
+        m_memOrder.removeAll(m_req.cacheKey);
+        QFile::remove(cacheFileFor(m_req.cacheKey));
+        m_req.cacheKey.clear();
+    }
+    if (!m_req.mediaPath.isEmpty() && !m_req.song.isEmpty()) {
+        const QString p = m_req.mediaPath;
+        const QString t = m_req.song;
+        const QString ar = m_req.artist;
+        const QString al = m_req.album;
+        const double d = static_cast<double>(m_req.durationSec);
+        const QString emb = m_req.embeddedLyrics;
+        requestLyrics(p, t, ar, al, d, emb);
+    }
+}
+
+void LyricsManager::resetProxyUrl()
+{
+    setProxyUrl(QString());
 }
 
 QVariantList LyricsManager::providerOrder() const
@@ -1315,6 +1368,7 @@ void LyricsManager::requestLyrics(const QString &mediaPath,
     m_req.artist = art;
     m_req.mainArtist = mainArtist;
     m_req.album = album.trimmed();
+    m_req.embeddedLyrics = embeddedLyrics;
     m_req.durationSec = durInt;
 
     // Reset published UI immediately so previous track's lyrics never linger
@@ -1401,11 +1455,16 @@ void LyricsManager::clear()
 
 void LyricsManager::fetchBetterLyricsStream(uint64_t seq)
 {
+    const QString proxy = effectiveProxyUrl();
+    if (proxy.isEmpty()
+        || (!proxy.startsWith(QStringLiteral("https://")) && !proxy.startsWith(QStringLiteral("http://")))) {
+        return;
+    }
     if (QDateTime::currentMSecsSinceEpoch() < m_proxyDownUntilMs) {
         return;
     }
 
-    QNetworkRequest req{QUrl(kBetterLyricsProxy)};
+    QNetworkRequest req{QUrl(proxy)};
     req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/x-www-form-urlencoded"));
     req.setRawHeader("User-Agent", kUserAgent);
     req.setTransferTimeout(14000);
@@ -2116,6 +2175,7 @@ void LyricsManager::loadPrefs()
     m_showBgVocals = obj.value(QStringLiteral("showBgVocals")).toBool(true);
     m_showSubLines = obj.value(QStringLiteral("showSubLines")).toBool(true);
     m_quickScroll = obj.value(QStringLiteral("quickScroll")).toBool(false);
+    m_proxyUrl = obj.value(QStringLiteral("proxyUrl")).toString().trimmed();
 
     // Restore saved provider order & enabled states, merging in any newly added providers cleanly
     const QJsonArray orderArr = obj.value(QStringLiteral("providerOrder")).toArray();
@@ -2172,6 +2232,7 @@ void LyricsManager::savePrefs() const
     root.insert(QStringLiteral("showBgVocals"), m_showBgVocals);
     root.insert(QStringLiteral("showSubLines"), m_showSubLines);
     root.insert(QStringLiteral("quickScroll"), m_quickScroll);
+    root.insert(QStringLiteral("proxyUrl"), m_proxyUrl);
     root.insert(QStringLiteral("providerOrder"), orderArr);
 
     QFile f(prefsFilePath());
