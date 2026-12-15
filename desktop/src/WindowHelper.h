@@ -4,6 +4,7 @@
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QObject>
+#include <QOperatingSystemVersion>
 #include <QPainterPath>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -12,6 +13,10 @@
 
 #ifdef MPV_HAS_KWINDOWEFFECTS
 #include <KWindowEffects>
+#endif
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <dwmapi.h>
 #endif
 
 #include "MpvController.h"
@@ -34,6 +39,10 @@ public:
             return false;
         }
         return KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind);
+#elif defined(Q_OS_WIN)
+        // Native DWMWA_SYSTEMBACKDROP_TYPE Acrylic requires Windows 11 22H2 (build 22621+);
+        // Windows 10 falls back cleanly to Rayhum's opaque smoked glass palette.
+        return QOperatingSystemVersion::current() >= QOperatingSystemVersion(QOperatingSystemVersion::Windows, 10, 0, 22621);
 #else
         return false;
 #endif
@@ -506,6 +515,31 @@ private:
             m_blurDark ? 0.94 : 1.06,
             m_blurDark ? 1.18 : 1.14,
             region);
+#elif defined(Q_OS_WIN)
+        if (!win) return;
+        HWND hwnd = reinterpret_cast<HWND>(win->winId());
+        if (!hwnd) return;
+        // Enable WS_MINIMIZEBOX on the frameless window so clicking the Windows taskbar icon
+        // minimizes/restores Rayhum natively without adding a native titlebar frame.
+        if (!m_winStylePatched) {
+            const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+            if ((style & WS_MINIMIZEBOX) == 0) {
+                SetWindowLongPtrW(hwnd, GWL_STYLE, style | WS_MINIMIZEBOX);
+            }
+            m_winStylePatched = true;
+        }
+        // Windows 11 DWM rounded corners & dark-mode hint
+        const DWORD cornerPref = (m_blurRadius > 0) ? 2u /* DWMWCP_ROUND */ : 1u /* DWMWCP_DONOTROUND */;
+        DwmSetWindowAttribute(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &cornerPref, sizeof(cornerPref));
+        const BOOL darkMode = m_blurDark ? TRUE : FALSE;
+        DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &darkMode, sizeof(darkMode));
+        // Windows 11 22H2+ native Acrylic backdrop behind the frameless glass window
+        if (nativeBlurAvailable()) {
+            const MARGINS margins = m_blurEnabled ? MARGINS{-1, -1, -1, -1} : MARGINS{0, 0, 0, 0};
+            DwmExtendFrameIntoClientArea(hwnd, &margins);
+            const DWORD backdrop = m_blurEnabled ? 3u /* DWMSBT_TRANSIENTWINDOW (Acrylic) */ : 1u /* DWMSBT_NONE */;
+            DwmSetWindowAttribute(hwnd, 38 /* DWMWA_SYSTEMBACKDROP_TYPE */, &backdrop, sizeof(backdrop));
+        }
 #else
         Q_UNUSED(win);
 #endif
@@ -516,4 +550,7 @@ private:
     bool m_blurEnabled = true;
     int m_blurRadius = 16;
     bool m_blurDark = true;
+#ifdef Q_OS_WIN
+    bool m_winStylePatched = false;
+#endif
 };

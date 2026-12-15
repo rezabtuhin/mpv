@@ -660,7 +660,7 @@ SmoothScrollView {
                 Image {
                     Layout.preferredWidth: 38
                     Layout.preferredHeight: 38
-                    source: "qrc:/qt/qml/MpvDesktop/assets/app-icon-tight.png"
+                    source: "qrc:/qt/qml/Rayhum/assets/app-icon-tight.png"
                     fillMode: Image.PreserveAspectFit
                     smooth: true
                     mipmap: true

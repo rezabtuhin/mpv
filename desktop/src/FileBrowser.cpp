@@ -401,6 +401,23 @@ void FileBrowser::rebuildBreadcrumbs()
     }
 
     // Standard filesystem root breadcrumbs
+#ifdef Q_OS_WIN
+    const QStringList parts = work.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    if (!parts.isEmpty()) {
+        QString acc = parts[0] + QLatin1Char('/');
+        m_breadcrumbs.append(QVariantMap{
+            {QStringLiteral("name"), parts[0]},
+            {QStringLiteral("path"), acc},
+        });
+        for (int i = 1; i < parts.size(); ++i) {
+            acc += (acc.endsWith(QLatin1Char('/')) ? QString() : QStringLiteral("/")) + parts[i];
+            m_breadcrumbs.append(QVariantMap{
+                {QStringLiteral("name"), parts[i]},
+                {QStringLiteral("path"), acc},
+            });
+        }
+    }
+#else
     m_breadcrumbs.append(QVariantMap{
         {QStringLiteral("name"), QStringLiteral("/")},
         {QStringLiteral("path"), QStringLiteral("/")},
@@ -414,6 +431,7 @@ void FileBrowser::rebuildBreadcrumbs()
             {QStringLiteral("path"), acc},
         });
     }
+#endif
 }
 
 bool FileBrowser::matchesFilter(const QString &extLower) const

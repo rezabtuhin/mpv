@@ -605,18 +605,29 @@ SmoothScrollView {
                                                 }
                                             }
 
-                                            // Resume progress bar
-                                            Rectangle {
+                                            // YouTube-style flush bottom progress bar (clipped by rounded thumbnail mask)
+                                            Item {
                                                 visible: (modelData.progress || 0) > 0.01
+                                                z: 5
                                                 anchors.left: parent.left
                                                 anchors.right: parent.right
                                                 anchors.bottom: parent.bottom
                                                 height: 3
-                                                color: "#55FFFFFF"
+
+                                                Rectangle { anchors.fill: parent; color: "#7A121418" }
+                                                Rectangle { anchors.fill: parent; color: "#38FFFFFF" }
+
                                                 Rectangle {
-                                                    anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                                                    anchors.left: parent.left
+                                                    anchors.top: parent.top
+                                                    anchors.bottom: parent.bottom
                                                     width: parent.width * Math.min(1.0, Math.max(0.0, modelData.progress || 0))
-                                                    color: Theme.accent
+                                                    gradient: Gradient {
+                                                        orientation: Gradient.Horizontal
+                                                        GradientStop { position: 0.0; color: Theme.accent }
+                                                        GradientStop { position: 0.78; color: Theme.accent }
+                                                        GradientStop { position: 1.0; color: Qt.lighter(Theme.accent, 1.18) }
+                                                    }
                                                 }
                                             }
                                         }

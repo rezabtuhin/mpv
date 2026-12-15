@@ -160,19 +160,20 @@ Item {
                     }
                 }
 
-                // Frosted duration / item count capsule badge (bottom-right)
+                // Frosted duration / item count badge (bottom-right, seated cleanly above the flush YouTube progress bar)
                 Rectangle {
                     visible: root.badge.length > 0
+                    z: 5
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
                     anchors.rightMargin: 8
-                    anchors.bottomMargin: root.progress > 0.01 ? 15 : 8
-                    width: badgeText.implicitWidth + 14
-                    height: 21
-                    radius: 7
-                    color: "#B814161B"
+                    anchors.bottomMargin: root.progress > 0.01 ? 10 : 8
+                    width: badgeText.implicitWidth + 12
+                    height: 20
+                    radius: 6
+                    color: "#CC101216"
                     border.width: 1
-                    border.color: "#24FFFFFF"
+                    border.color: "#1FFFFFFF"
 
                     Text {
                         id: badgeText
@@ -180,31 +181,43 @@ Item {
                         text: root.badge
                         color: "#F5F5F7"
                         font.family: Theme.fontMono
+                        font.features: ({ "tnum": 1 })
                         font.pixelSize: 11
-                        font.weight: Font.Medium
+                        font.weight: Font.DemiBold
                     }
                 }
 
-                // Inset macOS capsule resume progress bar
-                Rectangle {
+                // YouTube-style flush edge-to-edge bottom progress bar (clipped concentrically by card's rounded mask)
+                Item {
                     visible: root.progress > 0.01
+                    z: 5
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    anchors.leftMargin: 8
-                    anchors.rightMargin: 8
-                    anchors.bottomMargin: 7
                     height: 4
-                    radius: 2
-                    color: "#52FFFFFF"
 
+                    // Dual-tone contrast track (stays crisp on both dark and bright video frames)
+                    Rectangle {
+                        anchors.fill: parent
+                        color: "#7A121418"
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        color: "#38FFFFFF"
+                    }
+
+                    // Accent fill with subtle YouTube-inspired luminous right-edge sheen
                     Rectangle {
                         anchors.left: parent.left
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
-                        radius: 2
                         width: parent.width * Math.min(1.0, Math.max(0.0, root.progress))
-                        color: Theme.accent
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0.0; color: Theme.accent }
+                            GradientStop { position: 0.78; color: Theme.accent }
+                            GradientStop { position: 1.0; color: Qt.lighter(Theme.accent, 1.18) }
+                        }
                     }
                 }
             }

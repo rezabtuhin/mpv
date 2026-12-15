@@ -1,6 +1,7 @@
 #include "MediaLibrary.h"
 #include "MpvController.h"
 #include "ThumbnailProvider.h"
+#include "ToolLocator.h"
 
 #include <QClipboard>
 #include <QDateTime>
@@ -658,7 +659,8 @@ MediaLibrary::ProbeResult MediaLibrary::probeFileMetadata(const QString &path)
     res.path = path;
 
     QProcess proc;
-    proc.start(QStringLiteral("ffprobe"), {
+    RayhumTools::configureSilentProcess(proc);
+    proc.start(RayhumTools::findTool(QStringLiteral("ffprobe")), {
         QStringLiteral("-v"), QStringLiteral("quiet"),
         QStringLiteral("-print_format"), QStringLiteral("json"),
         QStringLiteral("-show_format"),
@@ -1440,7 +1442,13 @@ void MediaLibrary::revealInFileManager(const QString &path) const
     const QFileInfo fi(clean);
     if (!fi.exists()) return;
 
-#ifdef MPV_HAS_MPRIS
+#ifdef Q_OS_WIN
+    if (fi.isFile()) {
+        QProcess::startDetached(QStringLiteral("explorer.exe"),
+                                {QStringLiteral("/select,"), QDir::toNativeSeparators(fi.absoluteFilePath())});
+        return;
+    }
+#elif defined(MPV_HAS_MPRIS)
     if (fi.isFile()) {
         QDBusConnection bus = QDBusConnection::sessionBus();
         if (bus.isConnected()) {

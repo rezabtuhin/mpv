@@ -7,7 +7,7 @@
 
 AppSettings::AppSettings(QObject *parent)
     : QObject(parent)
-    , m_settings(QStringLiteral("mpv-desktop"), QStringLiteral("mpv-desktop"))
+    , m_settings(QStringLiteral("Rayhum"), QStringLiteral("Rayhum"))
     , m_systemIsDark(detectSystemDark())
 {
     if (auto *hints = QGuiApplication::styleHints()) {

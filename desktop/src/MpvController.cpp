@@ -137,7 +137,7 @@ MpvController::MpvController(double initialVolume, bool initialMuted, QObject *p
 
     const QString picDir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
     if (!picDir.isEmpty()) {
-        const QString shotDir = QDir(picDir).filePath(QStringLiteral("mpv-screenshots"));
+        const QString shotDir = QDir(picDir).filePath(QStringLiteral("Rayhum"));
         QDir().mkpath(shotDir);
         mpv_set_option_string(m_mpv, "screenshot-dir", shotDir.toUtf8().constData());
     }

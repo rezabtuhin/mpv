@@ -1,4 +1,5 @@
 #include "MediaVisualsManager.h"
+#include "ToolLocator.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -74,7 +75,8 @@ bool isValidDeezerArtistPic(const QString &url)
 double probeDurationSeconds(const QString &filePath)
 {
     QProcess p;
-    p.start(QStringLiteral("ffprobe"), {
+    RayhumTools::configureSilentProcess(p);
+    p.start(RayhumTools::findTool(QStringLiteral("ffprobe")), {
         QStringLiteral("-v"), QStringLiteral("error"),
         QStringLiteral("-show_entries"), QStringLiteral("format=duration"),
         QStringLiteral("-of"), QStringLiteral("default=noprint_wrappers=1:nokey=1"),
@@ -93,7 +95,8 @@ double probeDurationSeconds(const QString &filePath)
 bool extractPosterFrame(const QString &filePath, double sec, const QString &outFile)
 {
     QProcess proc;
-    proc.start(QStringLiteral("ffmpeg"), {
+    RayhumTools::configureSilentProcess(proc);
+    proc.start(RayhumTools::findTool(QStringLiteral("ffmpeg")), {
         QStringLiteral("-y"),
         QStringLiteral("-loglevel"), QStringLiteral("error"),
         QStringLiteral("-ss"), QString::number(qMax(0.0, sec), 'f', 2),
@@ -191,7 +194,8 @@ bool runFfmpegMontage(const QString &filePath,
          << outFile;
 
     QProcess proc;
-    proc.start(QStringLiteral("ffmpeg"), args);
+    RayhumTools::configureSilentProcess(proc);
+    proc.start(RayhumTools::findTool(QStringLiteral("ffmpeg")), args);
     if (!proc.waitForFinished(25000)) {
         proc.kill();
         QFile::remove(outFile);

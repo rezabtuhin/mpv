@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Layouts
-import MpvDesktop
+import Rayhum
 import "../components"
 
 SmoothScrollView {
@@ -323,26 +323,8 @@ SmoothScrollView {
                     }
                 }
 
-                // Resume bar inside hero
-                Rectangle {
-                    visible: root.heroItem && (root.heroIsCurrentMedia ? root.heroDuration > 0 : root.heroProgress > 0.02)
-                    Layout.preferredWidth: Math.min(260, Math.max(160, heroBanner.width - 56))
-                    Layout.preferredHeight: 4
-                    radius: 2
-                    color: "#44FFFFFF"
-
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
-                        radius: 2
-                        color: Theme.accent
-                        width: parent.width * root.heroProgress
-                    }
-                }
-
                 RowLayout {
-                    Layout.topMargin: 4
+                    Layout.topMargin: 6
                     spacing: 10
 
                     Rectangle {
@@ -454,7 +436,7 @@ SmoothScrollView {
                     Image {
                         Layout.preferredWidth: 44
                         Layout.preferredHeight: 44
-                        source: "qrc:/qt/qml/MpvDesktop/assets/app-icon-tight.png"
+                        source: "qrc:/qt/qml/Rayhum/assets/app-icon-tight.png"
                         fillMode: Image.PreserveAspectFit
                         smooth: true
                         mipmap: true

@@ -1,5 +1,6 @@
 #include <QCommandLineParser>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QFont>
 #include <QGuiApplication>
@@ -8,6 +9,8 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QSettings>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
 #include <clocale>
@@ -26,6 +29,59 @@
 #include "ThumbnailProvider.h"
 #include "WindowHelper.h"
 
+namespace {
+// One-time non-destructive migration for users upgrading from dev builds ("mpv-desktop")
+// to the released "Rayhum" storage namespace so library, history, liked songs & settings persist.
+void migrateLegacyStorageIfNeeded()
+{
+    // 1. Settings (.conf on Linux, INI/Registry fallback)
+    const QSettings newSettings(QStringLiteral("Rayhum"), QStringLiteral("Rayhum"));
+    const QSettings oldSettings(QStringLiteral("mpv-desktop"), QStringLiteral("mpv-desktop"));
+    const QString newConf = newSettings.fileName();
+    const QString oldConf = oldSettings.fileName();
+    if (!newConf.isEmpty() && !oldConf.isEmpty() && newConf != oldConf
+        && !QFileInfo::exists(newConf) && QFileInfo::exists(oldConf)) {
+        QDir().mkpath(QFileInfo(newConf).absolutePath());
+        QFile::copy(oldConf, newConf);
+    }
+
+    // 2. SQLite library & lyrics cache/prefs
+    const QString newDataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    const QString genericData = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    if (newDataDir.isEmpty() || genericData.isEmpty()) return;
+
+    const QString legacyDataDir = QDir(genericData).filePath(QStringLiteral("mpv-desktop/mpv"));
+    if (QDir::cleanPath(newDataDir) == QDir::cleanPath(legacyDataDir)) return;
+
+    const QString newDb = QDir(newDataDir).filePath(QStringLiteral("library.db"));
+    const QString oldDb = QDir(legacyDataDir).filePath(QStringLiteral("library.db"));
+    if (!QFileInfo::exists(newDb) && QFileInfo::exists(oldDb)) {
+        QDir().mkpath(newDataDir);
+        for (const QString &name : {QStringLiteral("library.db"),
+                                    QStringLiteral("library.db-wal"),
+                                    QStringLiteral("library.db-shm"),
+                                    QStringLiteral("lyrics_prefs.json")}) {
+            const QString src = QDir(legacyDataDir).filePath(name);
+            const QString dst = QDir(newDataDir).filePath(name);
+            if (QFileInfo::exists(src) && !QFileInfo::exists(dst)) {
+                QFile::copy(src, dst);
+            }
+        }
+        const QDir oldCache(QDir(legacyDataDir).filePath(QStringLiteral("lyrics_cache")));
+        if (oldCache.exists()) {
+            const QString newCachePath = QDir(newDataDir).filePath(QStringLiteral("lyrics_cache"));
+            QDir().mkpath(newCachePath);
+            for (const QFileInfo &fi : oldCache.entryInfoList(QDir::Files)) {
+                const QString dst = QDir(newCachePath).filePath(fi.fileName());
+                if (!QFileInfo::exists(dst)) {
+                    QFile::copy(fi.absoluteFilePath(), dst);
+                }
+            }
+        }
+    }
+}
+} // namespace
+
 int main(int argc, char *argv[])
 {
     // libmpv Render API integrates cleanly with Qt Quick via the OpenGL scene graph backend.
@@ -35,13 +91,15 @@ int main(int argc, char *argv[])
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
     QGuiApplication app(argc, argv);
-    app.setOrganizationName(QStringLiteral("mpv-desktop"));
-    app.setApplicationName(QStringLiteral("mpv"));
+    app.setOrganizationName(QStringLiteral("Rayhum"));
+    app.setApplicationName(QStringLiteral("Rayhum"));
     app.setApplicationDisplayName(QStringLiteral("Rayhum"));
-    app.setApplicationVersion(QStringLiteral(MPV_DESKTOP_VERSION));
-    app.setDesktopFileName(QStringLiteral("mpv-desktop"));
-    app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/MpvDesktop/assets/app-icon.png")));
+    app.setApplicationVersion(QStringLiteral(RAYHUM_VERSION));
+    app.setDesktopFileName(QStringLiteral("rayhum"));
+    app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/Rayhum/assets/app-icon.png")));
     app.setFont(QFont(QStringLiteral("Inter")));
+
+    migrateLegacyStorageIfNeeded();
 
     // Mandatory for libmpv: Qt sets locale from environment, but libmpv requires C numeric locale.
     std::setlocale(LC_NUMERIC, "C");
@@ -163,7 +221,7 @@ int main(int argc, char *argv[])
                      &app, []() { QCoreApplication::exit(EXIT_FAILURE); },
                      Qt::QueuedConnection);
 
-    engine.loadFromModule(QStringLiteral("MpvDesktop"), QStringLiteral("Main"));
+    engine.loadFromModule(QStringLiteral("Rayhum"), QStringLiteral("Main"));
 
     if (!engine.rootObjects().isEmpty()) {
         if (auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().first())) {

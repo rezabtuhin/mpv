@@ -40,7 +40,7 @@ public:
     void setFullscreen(bool fs);
     bool hasTrackList() const { return false; }
     QString identity() const { return QStringLiteral("Rayhum"); }
-    QString desktopEntry() const { return QStringLiteral("mpv-desktop"); }
+    QString desktopEntry() const { return QStringLiteral("rayhum"); }
     QStringList supportedUriSchemes() const;
     QStringList supportedMimeTypes() const;
 

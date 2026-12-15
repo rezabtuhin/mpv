@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Layouts
 import QtQuick.Window
-import MpvDesktop
+import Rayhum
 import "components"
 import "views"
 

@@ -1,4 +1,5 @@
 #include "ThumbnailProvider.h"
+#include "ToolLocator.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -141,14 +142,16 @@ private:
         }
 
         QProcess proc;
-        proc.start(QStringLiteral("ffmpeg"), args);
+        RayhumTools::configureSilentProcess(proc);
+        proc.start(RayhumTools::findTool(QStringLiteral("ffmpeg")), args);
         proc.waitForFinished(6000);
 
         if ((!QFileInfo::exists(cachedFile) || QFileInfo(cachedFile).size() == 0) &&
             mode == ThumbnailProvider::CardThumb) {
             QFile::remove(cachedFile);
             QProcess retry;
-            retry.start(QStringLiteral("ffmpeg"), {
+            RayhumTools::configureSilentProcess(retry);
+            retry.start(RayhumTools::findTool(QStringLiteral("ffmpeg")), {
                 QStringLiteral("-y"), QStringLiteral("-loglevel"), QStringLiteral("error"),
                 QStringLiteral("-noaccurate_seek"),
                 QStringLiteral("-ss"), QStringLiteral("0"),
@@ -215,7 +218,8 @@ QImage ThumbnailProvider::loadOrExtractAudioCover(const QString &filePath)
     }
 
     QProcess proc;
-    proc.start(QStringLiteral("ffmpeg"), {
+    RayhumTools::configureSilentProcess(proc);
+    proc.start(RayhumTools::findTool(QStringLiteral("ffmpeg")), {
         QStringLiteral("-y"), QStringLiteral("-loglevel"), QStringLiteral("error"),
         QStringLiteral("-i"), filePath,
         QStringLiteral("-an"), QStringLiteral("-vframes"), QStringLiteral("1"),
@@ -264,7 +268,8 @@ QString ThumbnailProvider::ensureArtworkFilePath(const QString &filePath)
 
     // Video poster frame extraction (matches CardThumb)
     QProcess proc;
-    proc.start(QStringLiteral("ffmpeg"), {
+    RayhumTools::configureSilentProcess(proc);
+    proc.start(RayhumTools::findTool(QStringLiteral("ffmpeg")), {
         QStringLiteral("-y"), QStringLiteral("-loglevel"), QStringLiteral("error"),
         QStringLiteral("-noaccurate_seek"),
         QStringLiteral("-ss"), QStringLiteral("12"),
@@ -279,7 +284,8 @@ QString ThumbnailProvider::ensureArtworkFilePath(const QString &filePath)
     if (!QFileInfo::exists(cachedFile) || QFileInfo(cachedFile).size() == 0) {
         QFile::remove(cachedFile);
         QProcess retry;
-        retry.start(QStringLiteral("ffmpeg"), {
+        RayhumTools::configureSilentProcess(retry);
+        retry.start(RayhumTools::findTool(QStringLiteral("ffmpeg")), {
             QStringLiteral("-y"), QStringLiteral("-loglevel"), QStringLiteral("error"),
             QStringLiteral("-noaccurate_seek"),
             QStringLiteral("-ss"), QStringLiteral("0"),

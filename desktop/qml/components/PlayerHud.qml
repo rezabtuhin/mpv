@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Shapes
 import QtQuick.Window
-import MpvDesktop
+import Rayhum
 
 Item {
     id: root

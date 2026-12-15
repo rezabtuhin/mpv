@@ -14,5 +14,5 @@ UPSTREAM_LRCLIB        = "https://lrclib.net/api/search"
 CACHE_TTL_FOUND_SEC    = "604800"
 CACHE_TTL_EMPTY_SEC    = "3600"
 
-# Optional abuse guard: set to "Rayhum/" to reject unrelated scrapers (leave empty to allow curl/browser testing)
-REQUIRED_UA_PREFIX     = ""
+# Abuse guard: restrict to Rayhum clients (temporarily set to "" if testing with curl/browser)
+REQUIRED_UA_PREFIX     = "Rayhum/"

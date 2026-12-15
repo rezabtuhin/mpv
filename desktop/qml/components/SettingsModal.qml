@@ -1932,7 +1932,7 @@ Item {
                                                 Image {
                                                     Layout.preferredWidth: 44
                                                     Layout.preferredHeight: 44
-                                                    source: "qrc:/qt/qml/MpvDesktop/assets/app-icon-tight.png"
+                                                    source: "qrc:/qt/qml/Rayhum/assets/app-icon-tight.png"
                                                     fillMode: Image.PreserveAspectFit
                                                     smooth: true
                                                     mipmap: true
@@ -1942,14 +1942,14 @@ Item {
                                                     Layout.fillWidth: true
                                                     spacing: 3
                                                     Text {
-                                                        text: "Rayhum"
+                                                        text: "Rayhum  v" + Qt.application.version
                                                         color: Theme.ink
                                                         font.family: Theme.fontDisplay
                                                         font.pixelSize: 16
                                                         font.weight: Font.Bold
                                                     }
                                                     Text {
-                                                        text: "Powered by libmpv (" + mpv.mpvVersion + ")"
+                                                        text: "Powered by libmpv (" + mpv.mpvVersion + ")  ·  GPL-3.0-or-later"
                                                         color: Theme.muted
                                                         font.family: Theme.fontMono
                                                         font.pixelSize: 12
@@ -1985,7 +1985,11 @@ Item {
 
                                                 SmallBtn {
                                                     label: "Reset defaults"
-                                                    onClicked: appSettings.resetDefaults()
+                                                    confirmedLabel: "Reset"
+                                                    onClicked: {
+                                                        appSettings.resetDefaults()
+                                                        flashConfirmed()
+                                                    }
                                                 }
                                             }
                                         }

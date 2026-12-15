@@ -1,4 +1,5 @@
 #include "AudioWaveformItem.h"
+#include "ToolLocator.h"
 
 #include <QFileInfo>
 #include <QLinearGradient>
@@ -225,8 +226,9 @@ QVector<AudioWaveformItem::EnergyFrame> AudioWaveformItem::analyzeTrackEnergy(
     uint64_t mySeq)
 {
     QProcess proc;
+    RayhumTools::configureSilentProcess(proc);
     proc.setProcessChannelMode(QProcess::SeparateChannels);
-    proc.start(QStringLiteral("ffmpeg"), {
+    proc.start(RayhumTools::findTool(QStringLiteral("ffmpeg")), {
         QStringLiteral("-v"), QStringLiteral("error"),
         QStringLiteral("-nostdin"),
         QStringLiteral("-i"), filePath,

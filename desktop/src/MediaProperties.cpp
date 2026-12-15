@@ -1,6 +1,8 @@
 #include "MediaLibrary.h"
 #include "MpvController.h"
+#include "ToolLocator.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -23,8 +25,12 @@
 
 #include <algorithm>
 #include <cstdio>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#else
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 namespace {
 
@@ -275,6 +281,7 @@ QString inferBitDepth(int bitsPerRaw, int bitsPerSample, const QString &fmt)
     return {};
 }
 
+#ifndef Q_OS_WIN
 QString formatPermissionsSymbolic(mode_t mode, bool isSymlink)
 {
     QString s;
@@ -291,6 +298,7 @@ QString formatPermissionsSymbolic(mode_t mode, bool isSymlink)
     s.append((mode & S_IXOTH) ? QLatin1Char('x') : QLatin1Char('-'));
     return s;
 }
+#endif
 
 QVariantMap collectFilesystemBaseline(const QString &rawPath, const QVariantMap &dbInfo)
 {
@@ -332,6 +340,7 @@ QVariantMap collectFilesystemBaseline(const QString &rawPath, const QVariantMap 
     m.insert(QStringLiteral("fileSizeText"), formatBytesHuman(sz));
     m.insert(QStringLiteral("exactBytesText"), formatExactBytes(sz));
 
+#ifndef Q_OS_WIN
     struct stat st{};
     bool hasStat = false;
     if (exists) {
@@ -360,13 +369,20 @@ QVariantMap collectFilesystemBaseline(const QString &rawPath, const QVariantMap 
         m.insert(QStringLiteral("otherRead"), (st.st_mode & S_IROTH) != 0);
         m.insert(QStringLiteral("otherWrite"), (st.st_mode & S_IWOTH) != 0);
         m.insert(QStringLiteral("otherExec"), (st.st_mode & S_IXOTH) != 0);
-    } else {
+    } else
+#endif
+    {
         m.insert(QStringLiteral("diskSizeBytes"), 0);
         m.insert(QStringLiteral("diskSizeText"), QStringLiteral("—"));
         m.insert(QStringLiteral("inode"), 0);
         m.insert(QStringLiteral("hardLinks"), 0);
+#ifdef Q_OS_WIN
+        m.insert(QStringLiteral("isOwner"), false);
+        m.insert(QStringLiteral("permissionsSymbolic"), fi.isWritable() ? QStringLiteral("Read / Write") : QStringLiteral("Read-only"));
+#else
         m.insert(QStringLiteral("isOwner"), false);
         m.insert(QStringLiteral("permissionsSymbolic"), QStringLiteral("—"));
+#endif
         m.insert(QStringLiteral("permissionsOctal"), QString());
         m.insert(QStringLiteral("ownerRead"), fi.isReadable());
         m.insert(QStringLiteral("ownerWrite"), fi.isWritable());
@@ -483,7 +499,8 @@ QVariantMap collectFilesystemBaseline(const QString &rawPath, const QVariantMap 
 void enrichWithFfprobe(const QString &cleanPath, QVariantMap &out)
 {
     QProcess proc;
-    proc.start(QStringLiteral("ffprobe"), {
+    RayhumTools::configureSilentProcess(proc);
+    proc.start(RayhumTools::findTool(QStringLiteral("ffprobe")), {
         QStringLiteral("-v"), QStringLiteral("quiet"),
         QStringLiteral("-print_format"), QStringLiteral("json"),
         QStringLiteral("-show_format"),
@@ -878,8 +895,8 @@ void enrichWithFfprobe(const QString &cleanPath, QVariantMap &out)
 
 bool writeFlacTagsWithMetaflac(const QString &filePath, const QMap<QString, QString> &tags, QString &errorOut)
 {
-    const QString metaflac = QStandardPaths::findExecutable(QStringLiteral("metaflac"));
-    if (metaflac.isEmpty()) return false;
+    if (!RayhumTools::hasTool(QStringLiteral("metaflac"))) return false;
+    const QString metaflac = RayhumTools::findTool(QStringLiteral("metaflac"));
 
     struct FieldMap {
         QString canonKey;
@@ -915,6 +932,7 @@ bool writeFlacTagsWithMetaflac(const QString &filePath, const QMap<QString, QStr
     args << filePath;
 
     QProcess proc;
+    RayhumTools::configureSilentProcess(proc);
     proc.start(metaflac, args);
     if (!proc.waitForFinished(15000) || proc.exitCode() != 0) {
         errorOut = QString::fromUtf8(proc.readAllStandardError()).trimmed();
@@ -926,8 +944,8 @@ bool writeFlacTagsWithMetaflac(const QString &filePath, const QMap<QString, QStr
 
 bool writeMkvTitleWithMkvpropedit(const QString &filePath, const QString &newTitle, QString &errorOut)
 {
-    const QString mkvpropedit = QStandardPaths::findExecutable(QStringLiteral("mkvpropedit"));
-    if (mkvpropedit.isEmpty()) return false;
+    if (!RayhumTools::hasTool(QStringLiteral("mkvpropedit"))) return false;
+    const QString mkvpropedit = RayhumTools::findTool(QStringLiteral("mkvpropedit"));
 
     QStringList args = {filePath, QStringLiteral("--edit"), QStringLiteral("info")};
     if (newTitle.trimmed().isEmpty()) {
@@ -937,6 +955,7 @@ bool writeMkvTitleWithMkvpropedit(const QString &filePath, const QString &newTit
     }
 
     QProcess proc;
+    RayhumTools::configureSilentProcess(proc);
     proc.start(mkvpropedit, args);
     if (!proc.waitForFinished(15000) || proc.exitCode() != 0) {
         errorOut = QString::fromUtf8(proc.readAllStandardError()).trimmed();
@@ -949,11 +968,11 @@ bool writeMkvTitleWithMkvpropedit(const QString &filePath, const QString &newTit
 bool writeTagsWithFfmpeg(const QString &filePath, const QString &extLower,
                          const QMap<QString, QString> &tags, QString &errorOut)
 {
-    const QString ffmpeg = QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));
-    if (ffmpeg.isEmpty()) {
+    if (!RayhumTools::hasTool(QStringLiteral("ffmpeg"))) {
         errorOut = QStringLiteral("ffmpeg was not found on this system.");
         return false;
     }
+    const QString ffmpeg = RayhumTools::findTool(QStringLiteral("ffmpeg"));
 
     const QFileInfo fi(filePath);
     const QStorageInfo vol(fi.absolutePath());
@@ -966,7 +985,7 @@ bool writeTagsWithFfmpeg(const QString &filePath, const QString &extLower,
 
     const quint32 rnd = QRandomGenerator::global()->generate();
     const QString tmpPath = QDir(fi.absolutePath()).filePath(
-        QStringLiteral(".rayhum-meta-%1-%2.%3").arg(static_cast<qint64>(::getpid())).arg(rnd).arg(extLower));
+        QStringLiteral(".rayhum-meta-%1-%2.%3").arg(QCoreApplication::applicationPid()).arg(rnd).arg(extLower));
 
     const bool isOggOpus = (extLower == QStringLiteral("ogg") || extLower == QStringLiteral("opus"));
     const bool isMp3 = (extLower == QStringLiteral("mp3"));
@@ -1005,6 +1024,7 @@ bool writeTagsWithFfmpeg(const QString &filePath, const QString &extLower,
         args << tmpPath;
 
         QProcess proc;
+        RayhumTools::configureSilentProcess(proc);
         proc.start(ffmpeg, args);
         // Scale timeout for large lossless video remuxes (up to 3 minutes)
         const int timeoutMs = fi.size() > 500LL * 1024 * 1024 ? 180000 : 45000;
@@ -1041,6 +1061,15 @@ bool writeTagsWithFfmpeg(const QString &filePath, const QString &extLower,
     const QFile::Permissions origPerms = fi.permissions();
     QFile::setPermissions(tmpPath, origPerms);
 
+#ifdef Q_OS_WIN
+    const std::wstring tmpW = QDir::toNativeSeparators(tmpPath).toStdWString();
+    const std::wstring dstW = QDir::toNativeSeparators(filePath).toStdWString();
+    if (!MoveFileExW(tmpW.c_str(), dstW.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        QFile::remove(tmpPath);
+        errorOut = QStringLiteral("Could not replace original file (file may be open in another app or locked).");
+        return false;
+    }
+#else
     const QByteArray tmpBytes = QFile::encodeName(tmpPath);
     const QByteArray dstBytes = QFile::encodeName(filePath);
     if (::rename(tmpBytes.constData(), dstBytes.constData()) != 0) {
@@ -1048,6 +1077,7 @@ bool writeTagsWithFfmpeg(const QString &filePath, const QString &extLower,
         errorOut = QStringLiteral("Could not replace original file (permission denied or filesystem lock).");
         return false;
     }
+#endif
     return true;
 }
 
@@ -1144,6 +1174,7 @@ void MediaLibrary::saveFileProperties(const QString &path, const QVariantMap &ed
         }
 
         // 2. Determine permission changes (POSIX owner only)
+#ifndef Q_OS_WIN
         struct stat st{};
         const bool hasStat = (::stat(QFile::encodeName(cleanOld).constData(), &st) == 0);
         const bool isOwner = hasStat && (st.st_uid == ::geteuid());
@@ -1162,6 +1193,7 @@ void MediaLibrary::saveFileProperties(const QString &path, const QVariantMap &ed
             setBit(QStringLiteral("otherRead"), S_IROTH);
             setBit(QStringLiteral("otherWrite"), S_IWOTH);
         }
+#endif
 
         // 3. Determine changed embedded tags
         const bool tagsChanged = edits.value(QStringLiteral("tagsChanged")).toBool();
@@ -1173,6 +1205,7 @@ void MediaLibrary::saveFileProperties(const QString &path, const QVariantMap &ed
             }
         }
 
+#ifndef Q_OS_WIN
         // If user enabled owner write permission on a read-only file, apply BEFORE writing tags/renaming
         if (wantPermUpdate && (desiredMode & S_IWUSR) && !(st.st_mode & S_IWUSR)) {
             if (::chmod(QFile::encodeName(cleanOld).constData(), desiredMode) != 0) {
@@ -1180,6 +1213,7 @@ void MediaLibrary::saveFileProperties(const QString &path, const QVariantMap &ed
                 return;
             }
         }
+#endif
 
         QString workingPath = cleanOld;
         bool tagsWritten = false;
@@ -1198,11 +1232,11 @@ void MediaLibrary::saveFileProperties(const QString &path, const QVariantMap &ed
             QString tagErr;
             bool ok = false;
             if (extLower == QStringLiteral("flac")
-                && !QStandardPaths::findExecutable(QStringLiteral("metaflac")).isEmpty()) {
+                && RayhumTools::hasTool(QStringLiteral("metaflac"))) {
                 ok = writeFlacTagsWithMetaflac(workingPath, tagMap, tagErr);
             } else if ((extLower == QStringLiteral("mkv") || extLower == QStringLiteral("mka") || extLower == QStringLiteral("webm"))
                        && tagMap.size() == 1 && tagMap.contains(QStringLiteral("title"))
-                       && !QStandardPaths::findExecutable(QStringLiteral("mkvpropedit")).isEmpty()) {
+                       && RayhumTools::hasTool(QStringLiteral("mkvpropedit"))) {
                 ok = writeMkvTitleWithMkvpropedit(workingPath, tagMap.value(QStringLiteral("title")), tagErr);
             } else {
                 ok = writeTagsWithFfmpeg(workingPath, extLower, tagMap, tagErr);
@@ -1228,6 +1262,7 @@ void MediaLibrary::saveFileProperties(const QString &path, const QVariantMap &ed
 
         // 6. Apply final permissions (including setting read-only AFTER tag write/rename!)
         bool permissionsUpdated = false;
+#ifndef Q_OS_WIN
         if (wantPermUpdate) {
             if (::chmod(QFile::encodeName(workingPath).constData(), desiredMode) != 0) {
                 fail(QStringLiteral("File changes were saved, but updating permissions failed."));
@@ -1235,6 +1270,7 @@ void MediaLibrary::saveFileProperties(const QString &path, const QVariantMap &ed
             }
             permissionsUpdated = true;
         }
+#endif
 
         // 7. Re-read fresh authoritative properties from disk + ffprobe
         QVariantMap refreshedDb = dbInfo;
